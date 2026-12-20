@@ -50,7 +50,6 @@ jobs:
           rm -f gradlew gradlew.bat
           rm -rf gradle/wrapper
 
-          # Keep other files inside gradle/
           rmdir gradle 2>/dev/null || true
 
       - name: Generate fresh Gradle Wrapper
@@ -64,17 +63,16 @@ jobs:
           mkdir -p "$BOOTSTRAP"
           cd "$BOOTSTRAP"
 
-          # Generate wrapper using the official installed Gradle.
+          # Create a temporary Gradle project.
+          printf "rootProject.name = 'wrapper-bootstrap'\n" > settings.gradle
+          printf "tasks.register('noop')\n" > build.gradle
+
+          # Generate wrapper using official Gradle.
           gradle wrapper \
             --gradle-version "$VERSION" \
             --distribution-type bin
 
-          # Run again to refresh wrapper JAR and scripts.
-          gradle wrapper \
-            --gradle-version "$VERSION" \
-            --distribution-type bin
-
-          # Copy generated files into repository root.
+          # Copy generated wrapper files to repository.
           cd "$GITHUB_WORKSPACE"
 
           mkdir -p gradle
@@ -84,8 +82,9 @@ jobs:
 
           chmod +x gradlew
 
-      - name: Verify new Gradle Wrapper
+      - name: Verify fresh Wrapper
         run: |
+          set -euo pipefail
           ./gradlew --version
 
       - name: Commit and push changes
@@ -99,7 +98,7 @@ jobs:
           git add -A gradlew gradlew.bat gradle/wrapper
 
           if git diff --cached --quiet; then
-            echo "No Gradle Wrapper changes to commit."
+            echo "No changes to commit."
             exit 0
           fi
 
