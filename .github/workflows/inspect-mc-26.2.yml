@@ -1,0 +1,78 @@
+name: Inspect Minecraft 26.2 classes
+
+# Helper for the 26.2 port: lists every class in the resolved Minecraft jar and
+# prints javap signatures for the classes passed in the "classes" input.
+
+on:
+  workflow_dispatch:
+    inputs:
+      classes:
+        description: 'Space separated fully qualified class names to javap (e.g. net.minecraft.client.Minecraft)'
+        required: false
+        default: 'net.minecraft.client.Minecraft'
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'zulu'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve Minecraft jar (compile errors are expected)
+        shell: bash
+        run: |
+          chmod +x ./gradlew
+          ./gradlew compileJava --continue || true
+
+      - name: Find Minecraft jar
+        id: findjar
+        shell: bash
+        run: |
+          set -uo pipefail
+          GH="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          best=""
+          while IFS= read -r jar; do
+            if unzip -l "$jar" 2>/dev/null | grep -q 'net/minecraft/client/Minecraft.class'; then
+              best="$jar"
+              break
+            fi
+          done < <(find "$GH" -name '*.jar' -size +5M 2>/dev/null)
+          echo "Minecraft jar: $best"
+          echo "jar=$best" >> "$GITHUB_OUTPUT"
+
+      - name: List all net.minecraft classes
+        shell: bash
+        run: |
+          JAR="${{ steps.findjar.outputs.jar }}"
+          echo "::group::class list"
+          unzip -Z1 "$JAR" | grep '^net/minecraft/.*\.class$' | grep -v '\$' | sed 's/\.class$//; s#/#.#g' | sort
+          echo "::endgroup::"
+
+      - name: javap requested classes
+        shell: bash
+        run: |
+          JAR="${{ steps.findjar.outputs.jar }}"
+          for c in ${{ github.event.inputs.classes }}; do
+            echo "=================== $c"
+            javap -p -cp "$JAR" "$c" || true
+          done
+
+      - name: Print Fabric API key mapping classes
+        shell: bash
+        run: |
+          GH="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          find "$GH" -name 'fabric-key-mapping-api-v1*.jar' | head -3
