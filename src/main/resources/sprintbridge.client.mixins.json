@@ -1,0 +1,20 @@
+{
+  "required": true,
+  "package": "dev.sprintbridge.client.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "BlockItemAccessor",
+    "ClientTickMixin",
+    "ClientUseAccessor",
+    "ControlsMenuMixin",
+    "CreditsKeyboardMixin",
+    "FrameLimitMixin",
+    "MouseButtonAccessor",
+    "MouseMixin",
+    "ServerJoinMixin",
+    "UseKeyMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

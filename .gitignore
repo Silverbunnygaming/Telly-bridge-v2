@@ -1,0 +1,14 @@
+.gradle/
+/build/
+/run/
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+*.p12
+*.jks
+*.dpapi
+
+/forge-1.8.9/build/
+/forge-1.8.9/run/
