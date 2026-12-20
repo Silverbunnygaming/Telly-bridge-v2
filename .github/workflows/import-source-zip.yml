@@ -1,0 +1,93 @@
+
+name: Import source ZIP into repository root
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: import-source-zip-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  import-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Extract ZIP and copy project to root
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mapfile -t ZIP_FILES < <(
+            find . -maxdepth 1 -type f -iname '*.zip' -print | sort
+          )
+
+          if [ "${#ZIP_FILES[@]}" -ne 1 ]; then
+            echo "::error::Exactly one ZIP file expected in repository root."
+            exit 1
+          fi
+
+          TEMP_DIR="$RUNNER_TEMP/source-zip"
+          mkdir -p "$TEMP_DIR"
+
+          unzip -q "${ZIP_FILES[0]}" -d "$TEMP_DIR"
+
+          mapfile -t WRAPPERS < <(
+            find "$TEMP_DIR" -type f -name gradlew \
+              -not -path '*/__MACOSX/*'
+          )
+
+          if [ "${#WRAPPERS[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one gradlew in ZIP."
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "${WRAPPERS[0]}")"
+
+          if [ ! -f "$PROJECT_DIR/build.gradle" ] && \
+             [ ! -f "$PROJECT_DIR/build.gradle.kts" ]; then
+            echo "::error::Gradle build file not found."
+            exit 1
+          fi
+
+          echo "Project: $PROJECT_DIR"
+
+          # Copy project contents directly into repository root.
+          # Preserve Git metadata and existing workflow files.
+          rsync -a \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='build/' \
+            --exclude='.gradle/' \
+            "$PROJECT_DIR/" "$GITHUB_WORKSPACE/"
+
+          chmod +x ./gradlew
+
+      - name: Commit extracted source
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email \
+            "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+
+          git commit -m "Import Minecraft 26.2 source into repository root"
+          git push
+          
