@@ -1,0 +1,149 @@
+name: Build JAR from ZIP v2
+
+on:
+  push:
+    paths:
+      - '*.zip'
+      - '.github/workflows/build-jar2.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-jar2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Find and extract ZIP
+        id: extract
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ZIP_FILE="$(find . -maxdepth 1 -type f -iname '*.zip' | sort | head -n 1)"
+          if [ -z "$ZIP_FILE" ]; then
+            echo "::error::Repository root me koi .zip file nahi mili."
+            exit 1
+          fi
+          echo "Using ZIP: $ZIP_FILE"
+
+          EXTRACT_DIR="$RUNNER_TEMP/mod-src"
+          rm -rf "$EXTRACT_DIR"
+          mkdir -p "$EXTRACT_DIR"
+          unzip -q -o "$ZIP_FILE" -d "$EXTRACT_DIR"
+
+          GRADLEW_PATH="$(find "$EXTRACT_DIR" -maxdepth 4 -type f -name gradlew -not -path '*/__MACOSX/*' | head -n 1)"
+          if [ -z "$GRADLEW_PATH" ]; then
+            echo "::error::Extract hui zip me gradlew nahi mila."
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$GRADLEW_PATH")"
+          echo "Project dir: $PROJECT_DIR"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Setup JDK 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'zulu'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Add Gradle init script (Mojang repo + skip unused freetype)
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_HOME_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$GRADLE_HOME_DIR/init.d"
+          cat > "$GRADLE_HOME_DIR/init.d/mojang-fix.gradle" <<'EOF'
+          allprojects {
+              repositories {
+                  maven {
+                      name = "MojangLibraries"
+                      url = uri("https://libraries.minecraft.net/")
+                      metadataSources {
+                          mavenPom()
+                          artifact()
+                      }
+                      content {
+                          includeGroup("org.lwjgl")
+                      }
+                  }
+              }
+              configurations.configureEach {
+                  exclude group: 'org.lwjgl', module: 'lwjgl-freetype'
+              }
+          }
+          EOF
+          cat "$GRADLE_HOME_DIR/init.d/mojang-fix.gradle"
+
+      - name: Build with Gradle
+        shell: bash
+        working-directory: ${{ steps.extract.outputs.project_dir }}
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew :fabric:build --stacktrace
+
+      - name: Collect JAR
+        id: collect
+        shell: bash
+        run: |
+          set -euo pipefail
+          LIBS_DIR="${{ steps.extract.outputs.project_dir }}/fabric/build/libs"
+
+          if [ ! -d "$LIBS_DIR" ]; then
+            echo "::error::$LIBS_DIR nahi mila, build output missing."
+            exit 1
+          fi
+
+          ls -la "$LIBS_DIR"
+
+          JAR_FILE="$(find "$LIBS_DIR" -maxdepth 1 -type f -name '*.jar' \
+            ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-dev*.jar' ! -name '*-shadow*.jar' \
+            | sort | head -n 1)"
+
+          if [ -z "$JAR_FILE" ]; then
+            echo "::error::Fabric ka final .jar nahi mila."
+            exit 1
+          fi
+
+          echo "Final JAR: $JAR_FILE"
+          cp -f "$JAR_FILE" "./$(basename "$JAR_FILE")"
+          echo "jar_name=$(basename "$JAR_FILE")" >> "$GITHUB_OUTPUT"
+
+      - name: Upload JAR as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mod-jar
+          path: ${{ steps.collect.outputs.jar_name }}
+          if-no-files-found: error
+
+      - name: Commit JAR to repository root
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -f -- "${{ steps.collect.outputs.jar_name }}"
+
+          if git diff --cached --quiet; then
+            echo "JAR me koi change nahi, commit skip."
+            exit 0
+          fi
+
+          git commit -m "Add built JAR: ${{ steps.collect.outputs.jar_name }} [skip ci]"
+          git push
+          
