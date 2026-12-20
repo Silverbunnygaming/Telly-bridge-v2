@@ -1,0 +1,147 @@
+
+name: Build Fabric 26.2 Mod
+
+on:
+  push:
+    paths:
+      - 'src/**'
+      - 'gradle/**'
+      - 'gradlew'
+      - 'gradlew.bat'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle.properties'
+      - '.github/workflows/build-fabric-26.2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fabric-26.2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'zulu'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Verify Gradle Wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          ./gradlew --version
+
+      - name: Add Mojang repository workaround
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          GRADLE_HOME_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$GRADLE_HOME_DIR/init.d"
+
+          cat > "$GRADLE_HOME_DIR/init.d/mojang-fix.gradle" <<'EOF'
+          allprojects {
+              repositories {
+                  maven {
+                      name = "MojangLibraries"
+                      url = uri("https://libraries.minecraft.net/")
+                      metadataSources {
+                          mavenPom()
+                          artifact()
+                      }
+                      content {
+                          includeGroup("org.lwjgl")
+                      }
+                  }
+              }
+
+              configurations.configureEach {
+                  exclude group: 'org.lwjgl', module: 'lwjgl-freetype'
+              }
+          }
+          EOF
+
+          cat "$GRADLE_HOME_DIR/init.d/mojang-fix.gradle"
+
+      - name: Build Fabric 26.2 mod
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew clean build --stacktrace
+
+      - name: Collect JAR
+        id: collect
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          LIBS_DIR="build/libs"
+
+          if [ ! -d "$LIBS_DIR" ]; then
+            echo "::error::build/libs directory not found."
+            exit 1
+          fi
+
+          ls -lah "$LIBS_DIR"
+
+          mapfile -t JARS < <(
+            find "$LIBS_DIR" -maxdepth 1 -type f -name '*.jar' \
+              ! -name '*-sources.jar' \
+              ! -name '*-javadoc.jar' \
+              ! -name '*-dev*.jar' \
+              ! -name '*-shadow*.jar' \
+              | sort
+          )
+
+          if [ "${#JARS[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one distributable JAR, found ${#JARS[@]}."
+            exit 1
+          fi
+
+          JAR_FILE="${JARS[0]}"
+          JAR_NAME="$(basename "$JAR_FILE")"
+
+          cp -f "$JAR_FILE" "./$JAR_NAME"
+
+          echo "JAR_NAME=$JAR_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fabric-26.2-mod
+          path: ${{ steps.collect.outputs.JAR_NAME }}
+          if-no-files-found: error
+
+      - name: Commit JAR to repository root
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -f -- "${{ steps.collect.outputs.JAR_NAME }}"
+
+          if git diff --cached --quiet; then
+            echo "No JAR changes. Commit skipped."
+            exit 0
+          fi
+
+          git commit -m "Build Fabric 26.2 mod [skip ci]"
+          git push
+          
