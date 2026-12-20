@@ -353,7 +353,7 @@ public final class SprintBridge implements ClientModInitializer {
             noteOpeningIssue(client.player.isUsingItem() ? "Already using an item" : "Game overlay was open");
             return;
         }
-        client.gameRenderer.updateCrosshairTarget(1);
+        client.hitResult = client.player.pick(client.player.blockInteractionRange(), 1.0F, false);
         if (!beforeInput(client)) return;
         ((ClientUseAccessor) client).sprintbridge$use();
         afterInput(client);
@@ -374,7 +374,7 @@ public final class SprintBridge implements ClientModInitializer {
         candidate = null;
         if (!held() || !CYCLE.backward() || client.player.isUsingItem() || client.gui.overlay() != null
                 || client.options.keyUse.isDown()) return;
-        client.gameRenderer.updateCrosshairTarget(1);
+        client.hitResult = client.player.pick(client.player.blockInteractionRange(), 1.0F, false);
         if (skippingCap() && placed.size() == 4 && !waitingForTurnout()) {
             // All load-bearing blocks are already present. Use the original
             // turnout boundary without sending another click or raising the camera.
@@ -892,7 +892,7 @@ public final class SprintBridge implements ClientModInitializer {
             // row on a wide platform. Follow the starting row when it extends forward.
             var upcoming = OpeningLedge.upcoming(client.level, client.player, laneYaw);
             boolean align = laneAngle <= 22.5f || (laneAngle < 45 && upcoming != null && upcoming.outward() == lane
-                    && Vec3.ofCenter(upcoming.ledge()).subtract(client.player.position()).dot(lane.getUnitVec3()) > .5);
+                    && Vec3.atCenterOf(upcoming.ledge()).subtract(client.player.position()).dot(lane.getUnitVec3()) > .5);
             if (!align) upcoming = OpeningLedge.upcoming(client.level, client.player, initialYaw);
             boolean followLane = align && upcoming != null && upcoming.outward() == lane;
             float approachYaw = followLane ? upcoming.approachYaw(client.player, laneYaw) : initialYaw;
@@ -908,7 +908,7 @@ public final class SprintBridge implements ClientModInitializer {
             plannedSetup = upcoming != null && client.player.getY() >= upcoming.ledge().getY() + 2;
             // A moving player has already supplied the run-up tick. Test the slab
             // lip now, before committing another full ground stride past the setup.
-            if (plannedSetup && runner.isSprinting() && runner.getDeltaMovement().dot(upcoming.outward().getDoubleVector()) > .12) {
+            if (plannedSetup && runner.isSprinting() && runner.getDeltaMovement().dot(upcoming.outward().getUnitVec3()) > .12) {
                 CYCLE.tick(true, 0, false, false, false);
             }
             forwardYaw = followLane ? laneYaw : initialYaw;
@@ -1431,7 +1431,7 @@ public final class SprintBridge implements ClientModInitializer {
                 var ray = runner.calculateViewVector(aim.pitch(), aim.yaw()).scale(runner.blockInteractionRange());
                 var face = world.clip(new ClipContext(eye, eye.add(ray),
                         ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, runner));
-                highPoint = face.getPos().add(0, openingLift, 0);
+                highPoint = face.getLocation().add(0, openingLift, 0);
                 Vec3 above = highPoint.subtract(eye);
                 yaw = aim.yaw();
                 pitch = (float) Math.toDegrees(Math.atan2(-above.y, above.horizontalDistance()));
@@ -1568,9 +1568,9 @@ public final class SprintBridge implements ClientModInitializer {
         boolean platformFinish = false;
         if (normalExitInputs && CYCLE.stage() == Stage.STOPPED && runner.onGround() && bridgeAim != null) {
             BlockPos end = bridgeAim.speedFace(3).destination();
-            BlockPos next = end.offset(bridgeAim.outward());
+            BlockPos next = end.relative(bridgeAim.outward());
             platformFinish = runner.mainSupportingBlockPos.filter(p -> !placed.contains(p)
-                    && (p.equals(end) || p.equals(next) || p.equals(next.offset(bridgeAim.outward())))).isPresent();
+                    && (p.equals(end) || p.equals(next) || p.equals(next.relative(bridgeAim.outward())))).isPresent();
         }
         classicTurnout = ordinarySpeed && (placed.size() == speedBlockCount() || platformFinish) && missStart < 0;
         releasedTurnout = false;
@@ -1862,7 +1862,7 @@ public final class SprintBridge implements ClientModInitializer {
         Vec3 end = start.add(-Math.sin(yaw) * reach, 0, Math.cos(yaw) * reach);
         BlockHitResult face = world.clip(new ClipContext(start, end,
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, runner));
-        if (face.getType() != HitResult.Type.BLOCK || face.isInsideBlock()
+        if (face.getType() != HitResult.Type.BLOCK || face.isInside()
                 || !face.getDirection().getAxis().isHorizontal()
                 || (!flatJump && eye.distanceToSqr(face.getLocation()) > reach * reach)) return false;
         if (!flatJump) {
@@ -2459,7 +2459,7 @@ public final class SprintBridge implements ClientModInitializer {
         com.mojang.logging.LogUtils.getLogger().info(
                 "Speed Telly opener stopped: {}; blocks={}, opener={}, placement={}, mainKey={}, useKey={}, item={}, count={}",
                 reason, count, "current", "next-tick",
-                activate.getBoundKeyTranslationKey(), client.options.keyUse.getBoundKeyTranslationKey(), stack.getItem(), stack.getCount());
+                activate.saveString(), client.options.keyUse.saveString(), stack.getItem(), stack.getCount());
     }
 
     private static void abandonOpeningLedge(String reason) {
@@ -2581,7 +2581,7 @@ public final class SprintBridge implements ClientModInitializer {
         if (missedClick || sample < missStart + 2L * STEP || !runner.getOffhandItem().isEmpty()
                 || !(runner.getMainHandItem().getItem() instanceof BlockItem) || runner.isUsingItem()
                 || client.options.keyUse.isDown()) return;
-        client.gameRenderer.updateCrosshairTarget(1);
+        client.hitResult = client.player.pick(client.player.blockInteractionRange(), 1.0F, false);
         if (client.hitResult == null || client.hitResult.getType() != HitResult.Type.MISS) return;
         if (UseClick.press(client)) {
             missedClick = true;
@@ -2612,7 +2612,7 @@ public final class SprintBridge implements ClientModInitializer {
         if (beforePhysics) return true;
         if (tickSample + STEP - sample >= STEP / 2 || bridgeAim == null) return false;
         AABB support = new AABB(bridgeAim.speedFace(3).destination());
-        AABB next = runner.getBoundingBox().offset(runner.getDeltaMovement());
+        AABB next = runner.getBoundingBox().move(runner.getDeltaMovement());
         return next.maxX > support.minX && next.minX < support.maxX
                 && next.maxZ > support.minZ && next.minZ < support.maxZ;
     }
@@ -2820,7 +2820,7 @@ public final class SprintBridge implements ClientModInitializer {
             // The ray and hand passed validation. This is more specific than an earlier missed ray.
             if (client.gameMode != null && client.gameMode.isDestroying()) {
                 openingUseIssue = "Mining blocked Use";
-            } else if (!runner.getAbilities().allowModifyWorld && !runner.getMainHandItem().canPlaceOnBlockInAdventureMode(
+            } else if (!runner.getAbilities().mayBuild && !runner.getMainHandItem().canPlaceOnBlockInAdventureMode(
                     new BlockInWorld(world, targetFace.anchor(), false))) {
                 openingUseIssue = "Item lacks build permission here";
             } else {

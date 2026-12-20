@@ -23,6 +23,6 @@ abstract class ControlsMenuMixin extends Screen {
         if (!(parent instanceof ControlsScreen || parent instanceof KeyBindsScreen)) return;
         Component name = Component.literal("Speed Telly settings");
         addRenderableWidget(Button.builder(Component.literal("·"), button -> minecraft.gui.setScreen(new SpeedTellyScreen(parent)))
-                .dimensions(4, 4, 14, 14).tooltip(Tooltip.of(name)).narrationSupplier(label -> name.copy()).build());
+                .bounds(4, 4, 14, 14).tooltip(Tooltip.create(name)).createNarration(label -> name.copy()).build());
     }
 }

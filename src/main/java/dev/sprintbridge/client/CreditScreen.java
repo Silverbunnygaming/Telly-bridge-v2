@@ -38,7 +38,7 @@ public final class CreditScreen extends Screen {
             if (!(client.gui.screen() instanceof TitleScreen)) client.gui.setScreen(new TitleScreen());
         }
         if (active == null) return;
-        if (client.level != active.level || client.gui.screen() instanceof TitleScreen) {
+        if (client.level != active.world || client.gui.screen() instanceof TitleScreen) {
             active = null;
         } else if (client.gui.screen() == null && client.player != null) {
             client.gui.setScreen(active);
@@ -51,7 +51,7 @@ public final class CreditScreen extends Screen {
         returnButton = addRenderableWidget(Button.builder(Component.literal("Return to title"), b -> {
             if (returnAt == 0) returnAt = System.nanoTime() + RETURN_DELAY;
             updateCountdown();
-        }).dimensions(x, height - 26, buttonWidth, 20).build());
+        }).bounds(x, height - 26, buttonWidth, 20).build());
         displayedSeconds = -1;
         if (returnAt != 0) updateCountdown();
     }
@@ -72,10 +72,10 @@ public final class CreditScreen extends Screen {
             updateCountdown();
         } else {
             returnAt = 0;
-            minecraft.getAbuseReportContext().tryShowDraftScreen(minecraft, this, () -> {
+            minecraft.getReportingContext().draftReportHandled(minecraft, this, () -> {
                 active = null;
                 returningToTitle = true;
-                minecraft.disconnect(ClientLevel.QUITTING_MULTIPLAYER_TEXT);
+                minecraft.disconnectFromWorld(ClientLevel.DEFAULT_QUIT_MESSAGE);
             }, true);
         }
     }
@@ -85,18 +85,18 @@ public final class CreditScreen extends Screen {
     @Override public boolean keyPressed(KeyEvent key) {
         if (returnAt == 0 && key.isEscape() && key.hasShiftDown()) {
             active = null;
-            close();
+            onClose();
             return true;
         }
         return super.keyPressed(key);
     }
 
-    @Override public Component getNarratedTitle() {
+    @Override public Component getNarrationMessage() {
         return Component.literal("By DanielAtias. Keep the credits intact. Do not livestream with this mod or claim to be its author. "
                 + "Por DanielAtias. Mantenha os créditos. Não transmita este mod ao vivo nem se passe pelo autor.");
     }
 
-    @Override public void renderBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+    @Override public void extractBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, width, height, 0xff101318);
     }
 

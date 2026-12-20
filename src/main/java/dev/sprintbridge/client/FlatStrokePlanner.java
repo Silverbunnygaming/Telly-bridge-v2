@@ -58,7 +58,7 @@ final class FlatStrokePlanner {
                 long pose = SprintBridge.queueNextTickSelected() ? guide.queuedSample(movement, Long.MAX_VALUE) : movement;
                 predictedYaw = guide.yaw(guide.pitch(pose));
             }
-            Vec3 forward = player.calculateViewVector(0, predictedYaw).negate();
+            Vec3 forward = player.calculateViewVector(0, predictedYaw).reverse();
             Vec3 move = velocity.add(forward.scale(grounded ? 0.098 : 0.0196));
             // Vertical collision uses the footprint before horizontal movement. Until the
             // last click succeeds, the penultimate block is the end of the available floor.
@@ -466,7 +466,7 @@ final class FlatStrokePlanner {
             if (width<0.025 || width>0.975) continue;
             if (realAnchor) {
                 Vec3 ray=player.calculateViewVector(pitch,arc.yaw(pitch)).scale(player.blockInteractionRange());
-                var hit=player.level().raycast(new ClipContext(eye,eye.add(ray),
+                var hit=player.level().clip(new ClipContext(eye,eye.add(ray),
                         ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
                 if (hit.getType()!=HitResult.Type.BLOCK || !face.matches(hit)) continue;
                 if (partialFace) {

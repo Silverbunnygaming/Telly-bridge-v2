@@ -10,7 +10,7 @@ final class FlatBridge {
 
     FlatBridge(BridgeAim aim) { this.aim = aim; }
 
-    BlockPos block(int index) { return aim.ledge().offset(aim.outward(), index); }
+    BlockPos block(int index) { return aim.ledge().relative(aim.outward(), index); }
 
     static boolean canReachFive(LocalPlayer player, OpeningLedge ledge) {
         // Upper bound before the placement turn. The fitted stroke checks

@@ -144,7 +144,7 @@ final class LandingPreview {
             }
             BlockHitResult hit = pick(eye, eye.add(ray), added);
             if ((allowSixth || supports.size() < 5) && hit.getType() == HitResult.Type.BLOCK) {
-                BlockPos next = hit.getBlockPos().offset(hit.getDirection());
+                BlockPos next = hit.getBlockPos().relative(hit.getDirection());
                 if (!supports.contains(next) && world.getBlockState(next).canBeReplaced()
                         && !body.intersects(new AABB(next))) {
                     added.add(next);
@@ -204,7 +204,7 @@ final class LandingPreview {
         Tap best = null;
         for (BlockPos base : placed) {
             for (Direction side : Direction.values()) {
-                BlockPos dest = base.offset(side);
+                BlockPos dest = base.relative(side);
                 if (dest.getY() != raisedBlockY || !touchesOnDescent(landing, after, dest)
                         || placed.contains(dest) || !world.getBlockState(dest).canBeReplaced()
                         || body.intersects(new AABB(dest))) continue;

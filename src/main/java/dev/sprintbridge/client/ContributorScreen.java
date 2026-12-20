@@ -16,16 +16,16 @@ final class ContributorScreen extends Screen {
 
     @Override protected void init() {
         addRenderableWidget(Button.builder(Component.translatable("gui.back"), button -> close())
-                .dimensions(width / 2 - 65, height - 30, 130, 20).build());
+                .bounds(width / 2 - 65, height - 30, 130, 20).build());
     }
 
-    @Override public void close() { minecraft.gui.setScreen(parent); }
+    @Override public void onClose() { minecraft.gui.setScreen(parent); }
 
-    @Override public Component getNarratedTitle() {
+    @Override public Component getNarrationMessage() {
         return Component.literal("Credits. Developer: DanielAtias. Playtester: GriGlow. Security Guardian: aliaggah.");
     }
 
-    @Override public void renderBackground(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
+    @Override public void extractBackground(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
         ctx.fill(0, 0, width, height, 0xff101318);
     }
 

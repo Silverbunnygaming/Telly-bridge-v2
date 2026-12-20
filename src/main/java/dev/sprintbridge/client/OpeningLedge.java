@@ -44,14 +44,14 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         return laneYaw + Mth.clamp(correction, -5, 5);
     }
 
-    static boolean partial(net.minecraft.world.World world, LocalPlayer player, BlockPos pos) {
+    static boolean partial(net.minecraft.world.level.Level world, LocalPlayer player, BlockPos pos) {
         return !Block.isShapeFullCube(world.getBlockState(pos).getOutlineShape(world, pos, CollisionContext.of(player)));
     }
 
     private static final double CARPET_HEIGHT = 1.0 / 16;
 
     private static boolean carpet(ClientLevel world, BlockPos pos) {
-        return world.getBlockState(pos).isIn(net.minecraft.registry.tag.BlockTags.WOOL_CARPETS);
+        return world.getBlockState(pos).isIn(net.minecraft.tags.BlockTags.WOOL_CARPETS);
     }
 
     // Carpet changes the feet height, but the bridge attaches to the side of its support.
@@ -122,7 +122,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         double airInput = player.isSprinting() ? .02548 : .0196;
         double gravity = player.getGravity();
         for (int tick = 0; tick < 40; tick++) {
-            Vec3 step = Entity.adjustMovementForCollisions(player, velocity, bounds, world, List.of());
+            Vec3 step = Entity.collideBoundingBox(player, velocity, bounds, world, List.of());
             bounds = bounds.move(step);
             double overhang = bounds.getCenter().dot(normal) - edge;
             if (velocity.y < 0 && step.y > velocity.y + 1e-7) {
@@ -292,7 +292,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         return -.08;
     }
 
-    static boolean bottomSlab(net.minecraft.world.World world, BlockPos pos) {
+    static boolean bottomSlab(net.minecraft.world.level.Level world, BlockPos pos) {
         var state = world.getBlockState(pos);
         return state.getBlock() instanceof SlabBlock && state.get(SlabBlock.TYPE) == SlabType.BOTTOM;
     }
@@ -308,7 +308,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         Vec3 crossing = player.position();
         for (int ticks = 1; ticks <= 40; ticks++) {
             Vec3 travel = velocity.add(input);
-            Vec3 step = Entity.adjustMovementForCollisions(player, travel, bounds, world, List.of());
+            Vec3 step = Entity.collideBoundingBox(player, travel, bounds, world, List.of());
             bounds = bounds.move(step);
             Vec3 center = bounds.getCenter();
             Vec3 feet = new Vec3(center.x, bounds.minY, center.z);
@@ -380,7 +380,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         Vec3 heading = player.calculateViewVector(0, player.getYRot());
         // A foot can overhang the side as well as the front of the launch block.
         // Keep the exposed face found along the runway in that case.
-        if (runwayEnd != null && footing.equals(runwayEnd.ledge) && player.level().getBlockState(footing.offset(runwayEnd.outward)).canBeReplaced()) return runwayEnd;
+        if (runwayEnd != null && footing.equals(runwayEnd.ledge) && player.level().getBlockState(footing.relative(runwayEnd.outward)).canBeReplaced()) return runwayEnd;
         OpeningLedge actual = along(footing, player, heading);
         if (runwayEnd == null || actual.outward != runwayEnd.outward) return actual;
 
@@ -388,10 +388,10 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         // support the player. Keep the planned row if the jump is moving into it.
         Direction.Axis cross = actual.outward.getAxis() == Direction.Axis.Z ? Direction.Axis.X : Direction.Axis.Z;
         int offset = runwayEnd.ledge.get(cross) - footing.get(cross);
-        if (Math.abs(offset) != 1 || !footing.offset(cross, offset).equals(runwayEnd.ledge)) return actual;
+        if (Math.abs(offset) != 1 || !footing.relative(cross, offset).equals(runwayEnd.ledge)) return actual;
         var world = player.level();
         if (partial(world, player, footing) || partial(world, player, runwayEnd.ledge)
-                || !world.getBlockState(runwayEnd.ledge.offset(runwayEnd.outward)).canBeReplaced()) return actual;
+                || !world.getBlockState(runwayEnd.ledge.relative(runwayEnd.outward)).canBeReplaced()) return actual;
         double edge = Math.max(footing.get(cross), runwayEnd.ledge.get(cross));
         AABB feet = player.getBoundingBox();
         if (feet.min(cross) >= edge || feet.max(cross) <= edge) return actual;
@@ -410,9 +410,9 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         Direction other = tx < tz ? zSide : xSide;
         // Near a runway corner the ray can cross into the adjacent runway block
         // before it crosses the exposed front face used by the four-block row.
-        if (!player.level().getBlockState(pos.offset(side)).canBeReplaced()
+        if (!player.level().getBlockState(pos.relative(side)).canBeReplaced()
                 && heading.dot(other.getUnitVec3()) > 0.7
-                && player.level().getBlockState(pos.offset(other)).canBeReplaced()) side = other;
+                && player.level().getBlockState(pos.relative(other)).canBeReplaced()) side = other;
         return new OpeningLedge(pos, side);
     }
 
@@ -446,7 +446,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         Angles best = null;
         double bestScore = Double.POSITIVE_INFINITY;
         for (AABB box : shape.toAabbs()) {
-            double plane = outward.getDirection() == Direction.AxisDirection.POSITIVE
+            double plane = outward.getAxisDirection() == Direction.AxisDirection.POSITIVE
                     ? box.max(outward.getAxis()) : box.min(outward.getAxis());
             double run = xNormal ? (ledge.getX() + plane - eye.x) / back.x : (ledge.getZ() + plane - eye.z) / back.z;
             if (!(run > 0)) continue;
@@ -480,8 +480,8 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         if (!(player.getMainHandItem().getItem() instanceof BlockItem item)) return false;
         var context = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, player.getMainHandItem(), hit);
         if (!context.canPlace()) return false;
-        context = item.getPlacementContext(context);
-        BlockPos destination = ledge.offset(outward);
+        context = item.updatePlacementContext(context);
+        BlockPos destination = ledge.relative(outward);
         if (context == null || !context.getClickedPos().equals(destination)) return false;
         // At takeoff the player can still overhang the future placement cell.
         // Check that collision from the actual pose before sending the first Use.

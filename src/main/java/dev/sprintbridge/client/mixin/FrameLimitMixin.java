@@ -14,9 +14,9 @@ abstract class FrameLimitMixin {
     // otherwise rounds a saved value such as 144 down to 140 during validation.
     @ModifyArgs(method = "<init>", slice = @Slice(
             from = @At(value = "CONSTANT", args = "stringValue=options.framerateLimit"),
-            to = @At(value = "FIELD", target = "Lnet/minecraft/client/option/Options;maxFps:Lnet/minecraft/client/option/OptionInstance;")),
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/option/OptionInstance;<init>(Ljava/lang/String;Lnet/minecraft/client/option/OptionInstance$TooltipFactory;Lnet/minecraft/client/option/OptionInstance$ValueTextGetter;Lnet/minecraft/client/option/OptionInstance$Callbacks;Lcom/mojang/serialization/Codec;Ljava/lang/Object;Ljava/util/function/Consumer;)V"))
+            to = @At(value = "FIELD", target = "Lnet/minecraft/client/Options;framerateLimit:Lnet/minecraft/client/OptionInstance;")),
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/OptionInstance;<init>(Ljava/lang/String;Lnet/minecraft/client/OptionInstance$TooltipSupplier;Lnet/minecraft/client/OptionInstance$CaptionBasedToString;Lnet/minecraft/client/OptionInstance$ValueSet;Lcom/mojang/serialization/Codec;Ljava/lang/Object;Lnet/minecraft/client/OptionInstance$ValueUpdateListener;)V"))
     private void sprintbridge$exactFrameCap(Args args) {
-        args.set(3, new OptionInstance.ValidatingIntSliderCallbacks(10, 260));
+        args.set(3, new OptionInstance.IntRange(10, 260));
     }
 }

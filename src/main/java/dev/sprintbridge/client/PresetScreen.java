@@ -44,14 +44,14 @@ final class PresetScreen extends Screen {
         name.setValue(selection == null ? "" : selection);
         save = button(left, 97, 76, "Save new", () -> edit(false));
         rename = button(left + 79, 97, 76, "Rename", () -> edit(true));
-        load = button(left + 158, 97, 76, "Load", () -> { SprintBridge.applyPreset(book.get(selection)); close(); });
-        button(left, 145, 234, "Done", this::close);
+        load = button(left + 158, 97, 76, "Load", () -> { SprintBridge.applyPreset(book.get(selection)); onClose(); });
+        button(left, 145, 234, "Done", this::onClose);
         name.setResponder(s -> refresh());
         refresh();
     }
 
     private Button button(int x, int y, int w, String text, Runnable action) {
-        return addRenderableWidget(Button.builder(Component.literal(text), b -> action.run()).dimensions(x, top + y, w, 20).build());
+        return addRenderableWidget(Button.builder(Component.literal(text), b -> action.run()).bounds(x, top + y, w, 20).build());
     }
 
     private void refresh() {
@@ -80,13 +80,13 @@ final class PresetScreen extends Screen {
         refresh();
     }
 
-    @Override public void close() { minecraft.gui.setScreen(parent); }
+    @Override public void onClose() { minecraft.gui.setScreen(parent); }
 
     @Override public void extractRenderState(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
         MenuArt.rounded(ctx, mid - 128, top, 256, 177, 8, 0xffeeeeee);
         MenuArt.rounded(ctx, mid - 127, top + 1, 254, 175, 7, 0xff111214);
         ctx.centeredText(font, title, mid, top + 10, 0xffffffff);
-        ctx.drawText(font, "Preset name", mid - 117, top + 56, 0xffeeeeee, false);
+        ctx.text(font, "Preset name", mid - 117, top + 56, 0xffeeeeee, false);
         ctx.centeredText(font, status, mid, top + 127, 0xffdddddd);
         super.extractRenderState(ctx, mx, my, delta);
     }

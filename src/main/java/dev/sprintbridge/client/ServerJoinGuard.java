@@ -30,6 +30,6 @@ final class ServerJoinGuard {
         warned = mc.player;
         if (restricted && mc.getConnection() != null)
             mc.getConnection().getConnection().disconnect(Component.literal(ServerPolicy.BLOCKED));
-        else mc.player.sendMessage(Component.literal(ServerPolicy.INVALID), false);
+        else mc.player.displayClientMessage(Component.literal(ServerPolicy.INVALID), false);
     }
 }

@@ -7,15 +7,15 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.text.StyleSpriteSource;
+import net.minecraft.network.chat.FontDescription;
 import net.minecraft.resources.Identifier;
 import net.minecraft.network.chat.Component;
 
 import java.util.function.Supplier;
 
 public final class SpeedTellyScreen extends Screen {
-    private static final StyleSpriteSource FONT = new StyleSpriteSource.Font(Identifier.fromNamespaceAndPath("sprintbridge", "settings"));
-    private static final StyleSpriteSource HEADING = new StyleSpriteSource.Font(Identifier.fromNamespaceAndPath("sprintbridge", "heading"));
+    private static final FontDescription FONT = new FontDescription.Resource(Identifier.fromNamespaceAndPath("sprintbridge", "settings"));
+    private static final FontDescription HEADING = new FontDescription.Resource(Identifier.fromNamespaceAndPath("sprintbridge", "heading"));
     private final Screen parent;
     private int left, top, panelWidth;
     private static final int PANEL_HEIGHT = 190;
@@ -45,7 +45,7 @@ public final class SpeedTellyScreen extends Screen {
         int third = (full - 8) / 3;
         option(x, top + 159, third, () -> "Presets", () -> minecraft.gui.setScreen(new PresetScreen(this)));
         option(x + third + 4, top + 159, third, () -> "Credits", () -> minecraft.gui.setScreen(new ContributorScreen(this)));
-        option(x + 2 * (third + 4), top + 159, full - 2 * (third + 4), () -> Component.translatable("gui.done").getString(), this::close);
+        option(x + 2 * (third + 4), top + 159, full - 2 * (third + 4), () -> Component.translatable("gui.done").getString(), this::onClose);
     }
 
     private void addTurnAmount(int x, int y, int width) {
@@ -55,7 +55,7 @@ public final class SpeedTellyScreen extends Screen {
                 Component.literal("Extra last-block turn, 0 to 100 percent")) {
             @Override public void setFocused(boolean focused) {
                 super.setFocused(focused);
-                if (!focused) setText(Integer.toString(SprintBridge.settings().turnWhilePlacing()));
+                if (!focused) setValue(Integer.toString(SprintBridge.settings().turnWhilePlacing()));
             }
         });
         turnAmountField.setMaxLength(3);
@@ -94,7 +94,7 @@ public final class SpeedTellyScreen extends Screen {
             return super.keyPressed(input);
         }
 
-        @Override public void renderWidget(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+        @Override public void extractWidgetRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
             int x = getX(), y = getY();
             drawLabel(ctx, lettering("Extra last-block turn"), x, y, 0xffeeeeee);
             int thumb = x + 4 + (int)Math.round((getWidth() - 8) * value);
@@ -111,7 +111,7 @@ public final class SpeedTellyScreen extends Screen {
                 setMessage(lettering(label.get()));
             }
 
-            @Override protected void drawIcon(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+            @Override protected void extractContents(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
                 if (!getMessage().getString().equals(label.get())) setMessage(lettering(label.get()));
                 boolean highlight = isHovered() || isFocused();
                 MenuArt.rounded(ctx, getX(), getY(), getWidth(), getHeight(), 4, highlight ? 0xffeeeeee : 0xff47494c);
@@ -120,8 +120,8 @@ public final class SpeedTellyScreen extends Screen {
                 SpeedTellyScreen.this.drawLabel(ctx, text, getX() + (getWidth() - labelWidth(text)) / 2, getY() + 6, 0xffeeeeee);
             }
 
-            @Override protected void appendClickableNarrations(net.minecraft.client.gui.screen.narration.NarrationMessageBuilder builder) {
-                appendDefaultNarrations(builder);
+            @Override protected void updateWidgetNarration(net.minecraft.client.gui.narration.NarrationElementOutput builder) {
+                defaultButtonNarrationText(builder);
             }
         });
     }
@@ -131,7 +131,7 @@ public final class SpeedTellyScreen extends Screen {
     }
 
     @Override
-    public void close() { minecraft.gui.setScreen(parent); }
+    public void onClose() { minecraft.gui.setScreen(parent); }
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
@@ -140,9 +140,9 @@ public final class SpeedTellyScreen extends Screen {
         if (CreditArtwork.available()) CreditArtwork.drawHeading(context, width, top + 9);
         else context.centeredText(font, Component.literal("By DanielAtias").withStyle(s -> s.withFont(HEADING)), width / 2, top + 11, 0xffffffff);
         int statusY = top + 28;
-        for (var line : font.wrapLines(lettering("Last opener: " + SprintBridge.lastOpener()), panelWidth - 20)) {
-            context.drawText(font, line, (width - font.getWidth(line)) / 2, statusY, 0xffdddddd, false);
-            statusY += font.fontHeight;
+        for (var line : font.split(lettering("Last opener: " + SprintBridge.lastOpener()), panelWidth - 20)) {
+            context.text(font, line, (width - font.width(line)) / 2, statusY, 0xffdddddd, false);
+            statusY += font.lineHeight;
         }
         centered(context, lettering("Last speed: " + SprintBridge.lastSpeed()), top + 146, 0xffdddddd);
         super.extractRenderState(context, mouseX, mouseY, delta);
@@ -154,11 +154,11 @@ public final class SpeedTellyScreen extends Screen {
 
     private int labelWidth(Component text) {
         int width = MenuArt.width(text.getString());
-        return width < 0 ? font.getWidth(text) : width;
+        return width < 0 ? font.width(text) : width;
     }
 
     private void drawLabel(GuiGraphicsExtractor ctx, Component text, int x, int y, int color) {
-        if (!MenuArt.label(ctx, text.getString(), x, y, color)) ctx.drawText(font, text, x, y, color, false);
+        if (!MenuArt.label(ctx, text.getString(), x, y, color)) ctx.text(font, text, x, y, color, false);
     }
 }
 

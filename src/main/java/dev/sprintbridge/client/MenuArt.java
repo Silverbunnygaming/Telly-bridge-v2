@@ -36,7 +36,7 @@ final class MenuArt {
     static boolean label(GuiGraphicsExtractor ctx, String text, int x, int y, int color) {
         Region r = LABELS.get(text);
         if (r == null) return false;
-        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, TEXT, x, y - 2, r.x, r.y, r.w / 4, r.h / 4,
+        ctx.blit(RenderPipelines.GUI_TEXTURED, TEXT, x, y - 2, r.x, r.y, r.w / 4, r.h / 4,
                 r.w, r.h, 2048, HEIGHT, color);
         return true;
     }
@@ -49,7 +49,7 @@ final class MenuArt {
         ctx.fill(x + w - r, y + r, x + w, y + h - r, color);
         for (int i = 0; i < 4; i++) {
             boolean right = (i & 1) != 0, bottom = (i & 2) != 0;
-            ctx.drawTexture(RenderPipelines.GUI_TEXTURED, CIRCLE, right ? x + w - r : x, bottom ? y + h - r : y,
+            ctx.blit(RenderPipelines.GUI_TEXTURED, CIRCLE, right ? x + w - r : x, bottom ? y + h - r : y,
                     right ? 64 : 0, bottom ? 64 : 0, r, r, 64, 64, 128, 128, color);
         }
     }

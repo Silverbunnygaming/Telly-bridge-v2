@@ -46,14 +46,10 @@ final class CreditArtwork {
             if (!verify(pixels)) return false;
             var image = new NativeImage(CreditPixels.WIDTH, CreditPixels.HEIGHT, false);
             for (int i = 0; i < pixels.length; i++) {
-                image.setColorArgb(i % CreditPixels.WIDTH, i / CreditPixels.WIDTH, (pixels[i] << 24) | 0xffffff);
+                image.setPixel(i % CreditPixels.WIDTH, i / CreditPixels.WIDTH, (pixels[i] << 24) | 0xffffff);
             }
-            var texture = new DynamicTexture(() -> "DanielAtias credits", image) {
-                @Override public net.minecraft.client.gl.GpuSampler getSampler() {
-                    return com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().get(com.mojang.blaze3d.textures.FilterMode.LINEAR);
-                }
-            };
-            Minecraft.getInstance().getTextureManager().registerTexture(IMAGE, texture);
+            var texture = new DynamicTexture(() -> "DanielAtias credits", image);
+            Minecraft.getInstance().getTextureManager().register(IMAGE, texture);
             verified = true;
         } catch (IOException | GeneralSecurityException | IllegalArgumentException | IndexOutOfBoundsException | java.nio.BufferUnderflowException | NoClassDefFoundError e) {
             com.mojang.logging.LogUtils.getLogger().warn("Could not verify the Speed Telly credits", e);
@@ -63,13 +59,13 @@ final class CreditArtwork {
 
     static void drawHeading(GuiGraphicsExtractor ctx, int screenWidth, int y) {
         int width = CreditPixels.HEADING_WIDTH / 4;
-        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, IMAGE, (screenWidth - width) / 2, y, 0, 0, width, CreditPixels.HEADING_HEIGHT / 4,
+        ctx.blit(RenderPipelines.GUI_TEXTURED, IMAGE, (screenWidth - width) / 2, y, 0, 0, width, CreditPixels.HEADING_HEIGHT / 4,
                 CreditPixels.HEADING_WIDTH, CreditPixels.HEADING_HEIGHT, CreditPixels.WIDTH, CreditPixels.HEIGHT, 0xffffffff);
     }
 
     static void draw(GuiGraphicsExtractor ctx, int centerX, int y, int width, int sourceY, int sourceHeight) {
         int height = Math.max(1, Math.round(width * sourceHeight / (float) CreditPixels.WIDTH));
-        ctx.drawTexture(RenderPipelines.GUI_TEXTURED, IMAGE, centerX - width / 2, y, 0, sourceY, width, height,
+        ctx.blit(RenderPipelines.GUI_TEXTURED, IMAGE, centerX - width / 2, y, 0, sourceY, width, height,
                 CreditPixels.WIDTH, sourceHeight, CreditPixels.WIDTH, CreditPixels.HEIGHT, 0xffffffff);
     }
 

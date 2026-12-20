@@ -92,7 +92,7 @@ final class UseClick {
 
         static void rightButton(Minecraft client, long window, boolean press) {
             var hwnd = new HWND(Pointer.createConstant(GLFWNativeWin32.glfwGetWin32Window(window)));
-            long position = (((long)client.mouseHandler.getY() & 0xffffL) << 16) | ((long)client.mouseHandler.getX() & 0xffffL);
+            long position = (((long)client.mouseHandler.ypos() & 0xffffL) << 16) | ((long)client.mouseHandler.xpos() & 0xffffL);
             // Deliver on the game thread through its own window. GLFW updates the button state
             // and invokes the currently installed callback, including event-based HUD listeners.
             User32.INSTANCE.SendMessage(hwnd, press ? WM_RBUTTONDOWN : WM_RBUTTONUP,

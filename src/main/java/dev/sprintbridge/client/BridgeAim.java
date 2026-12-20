@@ -19,7 +19,7 @@ record BridgeAim(BlockPos ledge, Direction outward, Vec3 back) {
     private static final double[] TOP_DEPTHS = {0.5, 0.15, 0.85, 0.03, 0.97};
 
     record Face(BlockPos anchor, Direction side) {
-        BlockPos destination() { return anchor.offset(side); }
+        BlockPos destination() { return anchor.relative(side); }
 
         boolean matches(BlockHitResult hit) {
             return hit != null && hit.getType() == HitResult.Type.BLOCK
@@ -27,12 +27,12 @@ record BridgeAim(BlockPos ledge, Direction outward, Vec3 back) {
         }
     }
 
-    Face flatFace(int index) { return new Face(ledge.offset(outward, index), outward); }
+    Face flatFace(int index) { return new Face(ledge.relative(outward, index), outward); }
 
     // Two supports below a level row of three, rising one block over the jump.
     Face flatSpeedFace(int index) {
-        BlockPos first = ledge.offset(outward);
-        BlockPos second = first.offset(outward);
+        BlockPos first = ledge.relative(outward);
+        BlockPos second = first.relative(outward);
         return switch (index) {
             case 0 -> new Face(ledge, outward);
             case 1 -> new Face(first, Direction.UP);
@@ -45,13 +45,13 @@ record BridgeAim(BlockPos ledge, Direction outward, Vec3 back) {
 
     // Five blocks observed on a normal speed, relative to the takeoff ledge.
     Face speedFace(int index) {
-        BlockPos first = ledge.offset(outward);
+        BlockPos first = ledge.relative(outward);
         return switch (index) {
             case 0 -> new Face(ledge, outward);
             case 1 -> new Face(first, Direction.UP);
             case 2 -> new Face(first.above(), outward);
-            case 3 -> new Face(first.above().offset(outward), outward);
-            case 4 -> new Face(first.above().offset(outward), Direction.UP);
+            case 3 -> new Face(first.above().relative(outward), outward);
+            case 4 -> new Face(first.above().relative(outward), Direction.UP);
             default -> throw new IllegalArgumentException("Speed placement index " + index);
         };
     }
@@ -60,8 +60,8 @@ record BridgeAim(BlockPos ledge, Direction outward, Vec3 back) {
     // the same block and each use attaches to the preceding confirmed block.
     Face recoveryFace(int index, int rise) {
         if (index < rise) return flatFace(index);
-        if (index == rise) return new Face(ledge.offset(outward, rise), Direction.UP);
-        return new Face(ledge.offset(outward, index - 1).up(), outward);
+        if (index == rise) return new Face(ledge.relative(outward, rise), Direction.UP);
+        return new Face(ledge.relative(outward, index - 1).up(), outward);
     }
 
     Face fourBlockExtension() {
