@@ -83,7 +83,7 @@ public final class CreditScreen extends Screen {
     @Override public boolean shouldCloseOnEsc() { return false; }
 
     @Override public boolean keyPressed(KeyEvent key) {
-        if (returnAt == 0 && key.isEscape() && key.hasShift()) {
+        if (returnAt == 0 && key.isEscape() && key.hasShiftDown()) {
             active = null;
             close();
             return true;
@@ -110,10 +110,10 @@ public final class CreditScreen extends Screen {
             CreditArtwork.draw(ctx, width / 2, y, cardWidth, CreditPixels.HEADING_HEIGHT, CreditPixels.SECTION);
             CreditArtwork.draw(ctx, width / 2, y + usable / 2, cardWidth, CreditPixels.HEADING_HEIGHT + CreditPixels.SECTION, CreditPixels.SECTION);
         } else {
-            ctx.centeredText(textRenderer, "BY DANIELATIAS", width / 2, mid / 2 - 8, 0xffffffff);
-            ctx.centeredText(textRenderer, "Credits unverified", width / 2, mid / 2 + 6, 0xffc7d3dc);
-            ctx.centeredText(textRenderer, "POR DANIELATIAS", width / 2, mid + mid / 2 - 8, 0xffffffff);
-            ctx.centeredText(textRenderer, "Créditos não verificados", width / 2, mid + mid / 2 + 6, 0xffc7d3dc);
+            ctx.centeredText(font, "BY DANIELATIAS", width / 2, mid / 2 - 8, 0xffffffff);
+            ctx.centeredText(font, "Credits unverified", width / 2, mid / 2 + 6, 0xffc7d3dc);
+            ctx.centeredText(font, "POR DANIELATIAS", width / 2, mid + mid / 2 - 8, 0xffffffff);
+            ctx.centeredText(font, "Créditos não verificados", width / 2, mid + mid / 2 + 6, 0xffc7d3dc);
         }
         int ruleWidth = Math.min(cardWidth / 3, 84);
         ctx.fill((width - ruleWidth) / 2, mid, (width + ruleWidth) / 2, mid + 1, 0xff61717c);

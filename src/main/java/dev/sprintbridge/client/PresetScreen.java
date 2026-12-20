@@ -35,18 +35,18 @@ final class PresetScreen extends Screen {
         selected = button(left, 28, 234, "", () -> {
             var names = book.names();
             selection = names.get((names.indexOf(selection) + 1) % names.size());
-            name.setText(selection);
+            name.setValue(selection);
             status = "";
             refresh();
         });
-        name = addRenderableWidget(new EditBox(textRenderer, left, top + 70, 234, 20, Component.literal("Preset name")));
+        name = addRenderableWidget(new EditBox(font, left, top + 70, 234, 20, Component.literal("Preset name")));
         name.setMaxLength(40);
-        name.setText(selection == null ? "" : selection);
+        name.setValue(selection == null ? "" : selection);
         save = button(left, 97, 76, "Save new", () -> edit(false));
         rename = button(left + 79, 97, 76, "Rename", () -> edit(true));
         load = button(left + 158, 97, 76, "Load", () -> { SprintBridge.applyPreset(book.get(selection)); close(); });
         button(left, 145, 234, "Done", this::close);
-        name.setChangedListener(s -> refresh());
+        name.setResponder(s -> refresh());
         refresh();
     }
 
@@ -57,7 +57,7 @@ final class PresetScreen extends Screen {
     private void refresh() {
         selected.active = book != null && !book.names().isEmpty();
         selected.setMessage(Component.literal(selection == null ? "No saved presets" : "Selected: " + selection));
-        String input = name.getText().strip();
+        String input = name.getValue().strip();
         boolean valid = book != null && PresetBook.validName(input);
         boolean same = input.equals(selection);
         save.setMessage(Component.literal(same ? "Update" : "Save new"));
@@ -67,7 +67,7 @@ final class PresetScreen extends Screen {
     }
 
     private void edit(boolean changeName) {
-        String input = name.getText().strip();
+        String input = name.getValue().strip();
         try {
             if (changeName) book.rename(selection, input);
             else book.save(input, SprintBridge.presetSnapshot());
@@ -85,9 +85,9 @@ final class PresetScreen extends Screen {
     @Override public void extractRenderState(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
         MenuArt.rounded(ctx, mid - 128, top, 256, 177, 8, 0xffeeeeee);
         MenuArt.rounded(ctx, mid - 127, top + 1, 254, 175, 7, 0xff111214);
-        ctx.centeredText(textRenderer, title, mid, top + 10, 0xffffffff);
-        ctx.drawText(textRenderer, "Preset name", mid - 117, top + 56, 0xffeeeeee, false);
-        ctx.centeredText(textRenderer, status, mid, top + 127, 0xffdddddd);
+        ctx.centeredText(font, title, mid, top + 10, 0xffffffff);
+        ctx.drawText(font, "Preset name", mid - 117, top + 56, 0xffeeeeee, false);
+        ctx.centeredText(font, status, mid, top + 127, 0xffdddddd);
         super.extractRenderState(ctx, mx, my, delta);
     }
 }

@@ -15,7 +15,7 @@ final class ServerJoinGuard {
 
     static boolean allowed(Minecraft client) {
         ServerData info = client.getCurrentServer();
-        String address = info == null ? null : info.address;
+        String address = info == null ? null : info.ip;
         if (!java.util.Objects.equals(lastAddress, address)) {
             lastAddress = address;
             restricted = ServerPolicy.blocked(address);

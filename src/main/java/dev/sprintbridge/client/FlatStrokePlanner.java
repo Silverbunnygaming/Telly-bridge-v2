@@ -45,7 +45,7 @@ final class FlatStrokePlanner {
         Vec3 eye = player.getEyePosition(), initialEye = eye, velocity = player.getDeltaMovement();
         double feet = player.getY(), floor = aim.ledge().getY()+1;
         Vec3 outward = aim.outward().getUnitVec3();
-        Vec3 penultimateEdge = Vec3.atCenterOf(aim.flatFace(blocks - 1).anchor()).add(outward.multiply(0.5));
+        Vec3 penultimateEdge = Vec3.atCenterOf(aim.flatFace(blocks - 1).anchor()).add(outward.scale(0.5));
         int[] supportNeeded = new int[HORIZON+1];
         int landingTick = HORIZON;
         boolean shortLanding = false;
@@ -58,11 +58,11 @@ final class FlatStrokePlanner {
                 long pose = SprintBridge.queueNextTickSelected() ? guide.queuedSample(movement, Long.MAX_VALUE) : movement;
                 predictedYaw = guide.yaw(guide.pitch(pose));
             }
-            Vec3 forward = player.getRotationVector(0, predictedYaw).negate();
-            Vec3 move = velocity.add(forward.multiply(grounded ? 0.098 : 0.0196));
+            Vec3 forward = player.calculateViewVector(0, predictedYaw).negate();
+            Vec3 move = velocity.add(forward.scale(grounded ? 0.098 : 0.0196));
             // Vertical collision uses the footprint before horizontal movement. Until the
             // last click succeeds, the penultimate block is the end of the available floor.
-            boolean supported = eye.subtract(penultimateEdge).dot(outward) < player.getWidth() / 2;
+            boolean supported = eye.subtract(penultimateEdge).dot(outward) < player.getBbWidth() / 2;
             supportNeeded[tick] = supportNeeded[tick-1];
             if (move.y <= 0 && feet + move.y <= floor) {
                 // For 5BF the penultimate edge is precisely the usual 4BF
@@ -77,7 +77,7 @@ final class FlatStrokePlanner {
                 landingTick = Math.min(landingTick, tick);
                 // Vertical collision uses the footprint before this move. The predicted
                 // floor exists only if a matching row block has already been placed.
-                double rear = eye.subtract(penultimateEdge).dot(outward) + (blocks - 1) - player.getWidth()/2;
+                double rear = eye.subtract(penultimateEdge).dot(outward) + (blocks - 1) - player.getBbWidth()/2;
                 supportNeeded[tick] = Math.max(supportNeeded[tick], (int)Math.floor(rear + 0.025) + 1);
             }
             double newFeet = supported ? Math.max(floor, feet + move.y) : feet + move.y;
@@ -446,7 +446,7 @@ final class FlatStrokePlanner {
     private static Window window(LocalPlayer player, Vec3 eye, BridgeAim.Face face, FlatLine.Arc arc,
                                  boolean realAnchor, boolean partialFace, double minimumDistance) {
         Vec3 normal = face.side().getUnitVec3();
-        Vec3 center = Vec3.atCenterOf(face.anchor()).add(normal.multiply(0.5));
+        Vec3 center = Vec3.atCenterOf(face.anchor()).add(normal.scale(0.5));
         double distance = eye.subtract(center).dot(normal);
         if (distance <= minimumDistance) return null;
         float low = 90, high = -90;
@@ -457,22 +457,22 @@ final class FlatStrokePlanner {
         for (int n=1; n<20; n++) {
             double drop = eye.y-face.anchor().getY()-n/20.0;
             float pitch = (float)Math.toDegrees(Math.atan2(drop, distance));
-            Vec3 direction = player.getRotationVector(0, arc.yaw(pitch));
+            Vec3 direction = player.calculateViewVector(0, arc.yaw(pitch));
             double run = distance / -direction.dot(normal);
             pitch = (float)Math.toDegrees(Math.atan2(drop,run));
-            Vec3 point = eye.add(direction.multiply(run));
+            Vec3 point = eye.add(direction.scale(run));
             if (run<=0 || run*run+drop*drop > player.blockInteractionRange()*player.blockInteractionRange()) continue;
-            double width = face.side().getOffsetX()!=0 ? point.z-face.anchor().getZ() : point.x-face.anchor().getX();
+            double width = face.side().getStepX()!=0 ? point.z-face.anchor().getZ() : point.x-face.anchor().getX();
             if (width<0.025 || width>0.975) continue;
             if (realAnchor) {
-                Vec3 ray=player.getRotationVector(pitch,arc.yaw(pitch)).multiply(player.blockInteractionRange());
+                Vec3 ray=player.calculateViewVector(pitch,arc.yaw(pitch)).scale(player.blockInteractionRange());
                 var hit=player.level().raycast(new ClipContext(eye,eye.add(ray),
                         ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
                 if (hit.getType()!=HitResult.Type.BLOCK || !face.matches(hit)) continue;
                 if (partialFace) {
                     // A stair's upper and lower risers can both face us with a tread
                     // between them. A midpoint spanning both can hit the tread.
-                    double plane = hit.getPos().dotProduct(normal);
+                    double plane = hit.getPos().dot(normal);
                     if (n != previousHeight + 1 || Math.abs(plane - previousPlane) > 1e-5) {
                         low = 90;
                         high = -90;

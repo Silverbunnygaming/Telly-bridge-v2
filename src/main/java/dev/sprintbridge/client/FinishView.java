@@ -15,13 +15,13 @@ final class FinishView implements ClutchFinish.View {
 
     public boolean solid(int x,int y,int z) {
         BlockPos p=new BlockPos(x,y,z);
-        return mc.level.getBlockState(p).isFullCube(mc.level,p);
+        return mc.level.getBlockState(p).isCollisionShapeFullBlock(mc.level,p);
     }
     public ClutchFinish.Face anchorFace(int x,int y,int z) {
         BlockPos pos=new BlockPos(x,y,z);
         var state=mc.level.getBlockState(pos);
         if (state.isAir()) return ClutchFinish.Face.NONE;
-        if (state.isFullCube(mc.level,pos)) return ClutchFinish.Face.FULL;
+        if (state.isCollisionShapeFullBlock(mc.level,pos)) return ClutchFinish.Face.FULL;
         if (state.getBlock() instanceof net.minecraft.block.SlabBlock)
             return state.get(net.minecraft.block.SlabBlock.TYPE)==net.minecraft.block.enums.SlabType.TOP
                     ? ClutchFinish.Face.TOP : ClutchFinish.Face.BOTTOM;
@@ -45,24 +45,24 @@ final class FinishView implements ClutchFinish.View {
     public boolean canBuild() {
         var stack=mc.player.getMainHandItem();
         return !mc.player.isUsingItem() && !stack.isEmpty() && stack.getItem() instanceof BlockItem item
-                && item.getBlock().getDefaultState().isFullCube(mc.level,mc.player.getBlockPos())
+                && item.getBlock().getDefaultState().isCollisionShapeFullBlock(mc.level,mc.player.blockPosition())
                 && mc.gui.overlay()==null && !mc.options.keyUse.isUnbound();
     }
     public int available() { return mc.player.isCreative() ? 64 : mc.player.getMainHandItem().getCount(); }
     public boolean use(int x,int y,int z,int dx,int dz) {
-        if (mc.options.keyUse.isPressed() || !mc.level.isAir(new BlockPos(x+dx,y,z+dz))) return false;
+        if (mc.options.keyUse.isPressed() || !mc.level.isEmptyBlock(new BlockPos(x+dx,y,z+dz))) return false;
         mc.gameRenderer.updateCrosshairTarget(1);
         if (!(mc.hitResult instanceof BlockHitResult hit) || hit.getType()!=HitResult.Type.BLOCK
                 || !new BlockPos(x,y,z).equals(hit.getBlockPos())
-                || hit.getDirection().getOffsetX()!=dx || hit.getDirection().getOffsetZ()!=dz) return false;
+                || hit.getDirection().getStepX()!=dx || hit.getDirection().getStepZ()!=dz) return false;
         var context=new BlockPlaceContext(mc.player,InteractionHand.MAIN_HAND,mc.player.getMainHandItem(),hit);
         if (!context.canPlace() || !(mc.player.getMainHandItem().getItem() instanceof BlockItem item)) return false;
         context=item.getPlacementContext(context);
-        return context!=null && context.getBlockPos().equals(new BlockPos(x+dx,y,z+dz))
+        return context!=null && context.getClickedPos().equals(new BlockPos(x+dx,y,z+dz))
                 && ((dev.sprintbridge.client.mixin.BlockItemAccessor)item).sprintbridge$placementState(context)!=null
                 && UseClick.press(mc);
     }
     public void look(float yaw,float pitch) {
-        mc.player.changeLookDirection((yaw-mc.player.getYRot())/.15,(pitch-mc.player.getXRot())/.15);
+        mc.player.turn((yaw-mc.player.getYRot())/.15,(pitch-mc.player.getXRot())/.15);
     }
 }

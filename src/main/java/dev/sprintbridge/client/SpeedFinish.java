@@ -25,11 +25,11 @@ final class SpeedFinish {
         this.preferredDip = preferredDip;
         incomingPitch = player.getXRot();
         reach = player.blockInteractionRange();
-        heading = player.getRotationVector(0, yaw);
+        heading = player.calculateViewVector(0, yaw);
         touchdown = player.onGround() ? 0 : FlatBridge.ticksToFloor(player, aim.ledge().getY() + 2);
         eyes = new Vec3[touchdown + 4];
         bodies = new AABB[eyes.length];
-        Vec3 diagonal = player.getRotationVector(0, yaw + 180 - sign * 45);
+        Vec3 diagonal = player.calculateViewVector(0, yaw + 180 - sign * 45);
         eyes[0] = player.getEyePosition();
         bodies[0] = player.getBoundingBox();
         Vec3 velocity = player.getDeltaMovement();
@@ -39,11 +39,11 @@ final class SpeedFinish {
             if (t <= brakeTicks) input = input.add(heading.z * sign, 0, -heading.x * sign).normalize();
             if (t <= touchdown && (t > coastDelay && t <= coastDelay + coastTicks || t > touchdown - lateCoast)) acceleration = 0;
             Vec3 movement = turningInputs != null && t <= turningInputs.length && acceleration != 0 && t <= touchdown
-                    ? turningInputs[t - 1] : input.multiply(acceleration);
+                    ? turningInputs[t - 1] : input.scale(acceleration);
             // A press is consumed before movement. From the first Classic use
             // onward the entire placement phase holds the mirrored diagonal.
             if (turningInputs != null && t >= turningInputs.length)
-                movement = diagonal.multiply(t > touchdown ? .098 : .0196);
+                movement = diagonal.scale(t > touchdown ? .098 : .0196);
             if (t <= touchdown && t > touchdown - lateCoast) movement = Vec3.ZERO;
             Vec3 step = velocity.add(movement);
             if (t >= touchdown) step = new Vec3(step.x, aim.ledge().getY() + 2 - bodies[t-1].minY, step.z);
@@ -66,7 +66,7 @@ final class SpeedFinish {
     }
 
     double landingAdvance() {
-        return bodies[touchdown].getCenter().subtract(Vec3.atCenterOf(aim.ledge())).dotProduct(aim.outward().getUnitVec3());
+        return bodies[touchdown].getCenter().subtract(Vec3.atCenterOf(aim.ledge())).dot(aim.outward().getUnitVec3());
     }
 
     int ticksToLanding() { return touchdown; }
@@ -83,7 +83,7 @@ final class SpeedFinish {
 
     double forwardSpeedAtLanding() {
         if (touchdown == 0) return 0;
-        return eyes[touchdown].subtract(eyes[touchdown - 1]).dotProduct(aim.outward().getUnitVec3()) * .91;
+        return eyes[touchdown].subtract(eyes[touchdown - 1]).dot(aim.outward().getUnitVec3()) * .91;
     }
 
     record ClassicLook(float pitch, int turnTicks, float dip, boolean capLast, int dipFrom, int dipUntil,
@@ -554,7 +554,7 @@ final class SpeedFinish {
 
     static Window window(BridgeAim aim, BridgeAim.Face face, Vec3 eye, Vec3 heading, double reach, double inset, double sideInset) {
         Vec3 outward = aim.outward().getUnitVec3();
-        Vec3 front = Vec3.atCenterOf(face.anchor()).add(outward.multiply(0.5));
+        Vec3 front = Vec3.atCenterOf(face.anchor()).add(outward.scale(0.5));
         double toward = -heading.dot(outward);
         double run = eye.subtract(front).dot(outward) / toward;
         boolean top = face.side() == Direction.UP;
@@ -563,7 +563,7 @@ final class SpeedFinish {
         double near = top ? Math.max(0.001, run + inset / toward) : run;
         double far = top ? run + (1 - inset) / toward : run;
         if (far <= near && top || far <= 0 || drop <= 0) return null;
-        boolean alongX = aim.outward().getOffsetX() == 0;
+        boolean alongX = aim.outward().getStepX() == 0;
         double start = alongX ? eye.x - face.anchor().getX() : eye.z - face.anchor().getZ();
         double drift = alongX ? heading.x : heading.z;
         if (Math.abs(drift) > 0.0001) {

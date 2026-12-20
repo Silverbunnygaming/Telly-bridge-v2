@@ -33,13 +33,13 @@ final class ContributorScreen extends Screen {
         int card = Math.max(1, Math.min(350, Math.min(width - 16, (height - 65) * CreditPixels.WIDTH / CreditPixels.ROLE_HEIGHT)));
         int cardHeight = Math.round(card * CreditPixels.ROLE_HEIGHT / (float)CreditPixels.WIDTH);
         int y = (height - 20 - cardHeight) / 2;
-        ctx.centeredText(textRenderer, getTitle(), width / 2, y - 17, 0xffb5c4cd);
+        ctx.centeredText(font, getTitle(), width / 2, y - 17, 0xffb5c4cd);
         if (CreditArtwork.available()) {
             CreditArtwork.draw(ctx, width / 2, y, card, CreditPixels.ROLE_Y, CreditPixels.ROLE_HEIGHT);
         } else {
             int row = 0;
             for (String line : new String[]{"Developer: DanielAtias", "Playtester: GriGlow", "Security Guardian: aliaggah", "Credits unverified"}) {
-                ctx.centeredText(textRenderer, line, width / 2, y + row++ * 13, 0xffffffff);
+                ctx.centeredText(font, line, width / 2, y + row++ * 13, 0xffffffff);
             }
         }
         super.extractRenderState(ctx, mx, my, delta);

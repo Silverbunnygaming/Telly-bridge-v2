@@ -20,7 +20,7 @@ abstract class ServerJoinMixin implements ServerPolicy.GuardedConnection {
             at = @At("HEAD"), cancellable = true)
     private static void sprintbridge$checkDestination(Screen parent, Minecraft client,
             ServerAddress address, ServerData info, boolean quickPlay, CookieStorage cookies, CallbackInfo ci) {
-        if (ServerPolicy.blocked(address.getAddress()) || (info != null && ServerPolicy.blocked(info.address))) {
+        if (ServerPolicy.blocked(address.getAddress()) || (info != null && ServerPolicy.blocked(info.ip))) {
             ci.cancel();
             client.gui.setScreen(new DisconnectedScreen(parent, Component.literal("Speed Telly"),
                     Component.literal(ServerPolicy.BLOCKED)));

@@ -39,9 +39,9 @@ final class LandingPreview {
         this.back = back;
         this.allowSixth = allowSixth;
         this.returnArc = returnArc;
-        side = new Vec3(back.z, 0, -back.x).multiply(Math.signum(returnArc));
-        straightInput = back.multiply(-0.0196);
-        diagonalInput = side.subtract(back).multiply(0.0196 / Math.sqrt(2));
+        side = new Vec3(back.z, 0, -back.x).scale(Math.signum(returnArc));
+        straightInput = back.scale(-0.0196);
+        diagonalInput = side.subtract(back).scale(0.0196 / Math.sqrt(2));
         reach = player.blockInteractionRange();
         raisedBlockY = takeoffBlockY + 1;
     }
@@ -72,8 +72,8 @@ final class LandingPreview {
         requested = Math.max(0, Math.min(Math.min(3, touchdown.ticks), requested));
         // A diagonal key also produces real sideways movement. Leave room for the drift
         // that persists after the key comes up, especially on a one-block-wide ledge.
-        double drift = player.getBoundingBox().getCenter().subtract(Vec3.atCenterOf(origin)).dotProduct(side)
-                + player.getDeltaMovement().dotProduct(side) / (1 - 0.91);
+        double drift = player.getBoundingBox().getCenter().subtract(Vec3.atCenterOf(origin)).dot(side)
+                + player.getDeltaMovement().dot(side) / (1 - 0.91);
         int room = (int) Math.floor((0.45 - drift) / (0.0196 / Math.sqrt(2) / (1 - 0.91)));
         return Math.max(0, Math.min(requested, room));
     }
@@ -96,7 +96,7 @@ final class LandingPreview {
         for (double height : FACE_HEIGHTS) {
             double rise = player.getEyeY() - face.getBlockPos().getY() - height;
             double radians = Math.atan2(rise, horizontal);
-            Vec3 ray = back.multiply(Math.cos(radians)).add(0, -Math.sin(radians), 0).multiply(reach);
+            Vec3 ray = back.scale(Math.cos(radians)).add(0, -Math.sin(radians), 0).scale(reach);
             double score = trace(ray, List.of(), true, brakeTicks);
             if (score > best) {
                 best = score;
@@ -120,11 +120,11 @@ final class LandingPreview {
 
     private Vec3 pitchRay(float pitch) {
         double radians = Math.toRadians(pitch);
-        return back.multiply(Math.cos(radians)).add(0, -Math.sin(radians), 0).multiply(reach);
+        return back.scale(Math.cos(radians)).add(0, -Math.sin(radians), 0).scale(reach);
     }
 
     Tap liveTap(Collection<BlockPos> placed) {
-        Vec3 ray = player.getRotationVec(1).multiply(reach);
+        Vec3 ray = player.getViewVector(1).scale(reach);
         if (trace(ray, placed, false, 0) >= EMERGENCY_RISE) return null;
         return findTap(player.getEyePosition(), player.getBoundingBox(), player.getDeltaMovement(), placed, List.of());
     }
@@ -145,7 +145,7 @@ final class LandingPreview {
             BlockHitResult hit = pick(eye, eye.add(ray), added);
             if ((allowSixth || supports.size() < 5) && hit.getType() == HitResult.Type.BLOCK) {
                 BlockPos next = hit.getBlockPos().offset(hit.getDirection());
-                if (!supports.contains(next) && world.getBlockState(next).isReplaceable()
+                if (!supports.contains(next) && world.getBlockState(next).canBeReplaced()
                         && !body.intersects(new AABB(next))) {
                     added.add(next);
                     supports.add(next);
@@ -178,12 +178,12 @@ final class LandingPreview {
     private BlockHitResult pick(Vec3 eye, Vec3 end, Collection<BlockPos> virtual) {
         BlockHitResult closest = world.clip(new ClipContext(eye, end,
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
-        double distance = eye.squaredDistanceTo(closest.getLocation());
+        double distance = eye.distanceToSqr(closest.getLocation());
         for (BlockPos pos : virtual) {
             BlockHitResult hit = AABB.clip(FULL_CUBE, eye, end, pos);
-            if (hit != null && eye.squaredDistanceTo(hit.getLocation()) < distance) {
+            if (hit != null && eye.distanceToSqr(hit.getLocation()) < distance) {
                 closest = hit;
-                distance = eye.squaredDistanceTo(hit.getLocation());
+                distance = eye.distanceToSqr(hit.getLocation());
             }
         }
         return closest;
@@ -206,11 +206,11 @@ final class LandingPreview {
             for (Direction side : Direction.values()) {
                 BlockPos dest = base.offset(side);
                 if (dest.getY() != raisedBlockY || !touchesOnDescent(landing, after, dest)
-                        || placed.contains(dest) || !world.getBlockState(dest).isReplaceable()
+                        || placed.contains(dest) || !world.getBlockState(dest).canBeReplaced()
                         || body.intersects(new AABB(dest))) continue;
                 double margin = landingMargin(after, dest);
                 if (best != null && margin <= best.margin) continue;
-                Vec3 center = Vec3.atCenterOf(base).add(side.getUnitVec3().multiply(0.5));
+                Vec3 center = Vec3.atCenterOf(base).add(side.getUnitVec3().scale(0.5));
                 // Prefer a pitch-only correction. The center of a face can lie on
                 // the other side of the yaw boundary even when its surface is directly below.
                 Vec3 offset = center.subtract(eye);
@@ -241,7 +241,7 @@ final class LandingPreview {
     private BlockHitResult tapHit(Vec3 eye, Vec3 delta, BlockPos base, Direction side,
                                   Collection<BlockPos> virtual) {
         if (delta.y >= 0 || delta.lengthSqr() > reach * reach) return null;
-        BlockHitResult hit = pick(eye, eye.add(delta.normalize().multiply(reach)), virtual);
+        BlockHitResult hit = pick(eye, eye.add(delta.normalize().scale(reach)), virtual);
         return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(base)
                 && hit.getDirection() == side ? hit : null;
     }

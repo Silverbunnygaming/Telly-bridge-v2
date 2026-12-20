@@ -14,8 +14,8 @@ import net.minecraft.network.chat.Component;
 import java.util.function.Supplier;
 
 public final class SpeedTellyScreen extends Screen {
-    private static final StyleSpriteSource FONT = new StyleSpriteSource.Font(Identifier.of("sprintbridge", "settings"));
-    private static final StyleSpriteSource HEADING = new StyleSpriteSource.Font(Identifier.of("sprintbridge", "heading"));
+    private static final StyleSpriteSource FONT = new StyleSpriteSource.Font(Identifier.fromNamespaceAndPath("sprintbridge", "settings"));
+    private static final StyleSpriteSource HEADING = new StyleSpriteSource.Font(Identifier.fromNamespaceAndPath("sprintbridge", "heading"));
     private final Screen parent;
     private int left, top, panelWidth;
     private static final int PANEL_HEIGHT = 190;
@@ -51,7 +51,7 @@ public final class SpeedTellyScreen extends Screen {
     private void addTurnAmount(int x, int y, int width) {
         int percent = SprintBridge.settings().turnWhilePlacing();
         TurnSlider slider = addRenderableWidget(new TurnSlider(x, y, width - 44, percent));
-        turnAmountField = addRenderableWidget(new EditBox(textRenderer, x + width - 38, y, 38, 20,
+        turnAmountField = addRenderableWidget(new EditBox(font, x + width - 38, y, 38, 20,
                 Component.literal("Extra last-block turn, 0 to 100 percent")) {
             @Override public void setFocused(boolean focused) {
                 super.setFocused(focused);
@@ -59,9 +59,9 @@ public final class SpeedTellyScreen extends Screen {
             }
         });
         turnAmountField.setMaxLength(3);
-        turnAmountField.setTextPredicate(s -> s.isEmpty() || s.matches("[0-9]{1,3}") && Integer.parseInt(s) <= 100);
-        turnAmountField.setText(Integer.toString(percent));
-        turnAmountField.setChangedListener(s -> {
+        turnAmountField.setFilter(s -> s.isEmpty() || s.matches("[0-9]{1,3}") && Integer.parseInt(s) <= 100);
+        turnAmountField.setValue(Integer.toString(percent));
+        turnAmountField.setResponder(s -> {
             if (!s.isEmpty()) slider.typeAmount(Integer.parseInt(s));
         });
     }
@@ -79,7 +79,7 @@ public final class SpeedTellyScreen extends Screen {
             int percent = percent();
             SprintBridge.setPlacementTurnAmount(percent);
             String digits = Integer.toString(percent);
-            if (turnAmountField != null && !digits.equals(turnAmountField.getText())) turnAmountField.setText(digits);
+            if (turnAmountField != null && !digits.equals(turnAmountField.getValue())) turnAmountField.setValue(digits);
         }
 
         @Override protected void updateMessage() {
@@ -127,7 +127,7 @@ public final class SpeedTellyScreen extends Screen {
     }
 
     private static Component lettering(String value) {
-        return Component.literal(value).styled(style -> style.withFont(FONT));
+        return Component.literal(value).withStyle(style -> style.withFont(FONT));
     }
 
     @Override
@@ -138,11 +138,11 @@ public final class SpeedTellyScreen extends Screen {
         MenuArt.rounded(context, left, top, panelWidth, PANEL_HEIGHT, 9, 0xfff4f4f4);
         MenuArt.rounded(context, left + 1, top + 1, panelWidth - 2, PANEL_HEIGHT - 2, 8, 0xff080808);
         if (CreditArtwork.available()) CreditArtwork.drawHeading(context, width, top + 9);
-        else context.centeredText(textRenderer, Component.literal("By DanielAtias").styled(s -> s.withFont(HEADING)), width / 2, top + 11, 0xffffffff);
+        else context.centeredText(font, Component.literal("By DanielAtias").withStyle(s -> s.withFont(HEADING)), width / 2, top + 11, 0xffffffff);
         int statusY = top + 28;
-        for (var line : textRenderer.wrapLines(lettering("Last opener: " + SprintBridge.lastOpener()), panelWidth - 20)) {
-            context.drawText(textRenderer, line, (width - textRenderer.getWidth(line)) / 2, statusY, 0xffdddddd, false);
-            statusY += textRenderer.fontHeight;
+        for (var line : font.wrapLines(lettering("Last opener: " + SprintBridge.lastOpener()), panelWidth - 20)) {
+            context.drawText(font, line, (width - font.getWidth(line)) / 2, statusY, 0xffdddddd, false);
+            statusY += font.fontHeight;
         }
         centered(context, lettering("Last speed: " + SprintBridge.lastSpeed()), top + 146, 0xffdddddd);
         super.extractRenderState(context, mouseX, mouseY, delta);
@@ -154,11 +154,11 @@ public final class SpeedTellyScreen extends Screen {
 
     private int labelWidth(Component text) {
         int width = MenuArt.width(text.getString());
-        return width < 0 ? textRenderer.getWidth(text) : width;
+        return width < 0 ? font.getWidth(text) : width;
     }
 
     private void drawLabel(GuiGraphicsExtractor ctx, Component text, int x, int y, int color) {
-        if (!MenuArt.label(ctx, text.getString(), x, y, color)) ctx.drawText(textRenderer, text, x, y, color, false);
+        if (!MenuArt.label(ctx, text.getString(), x, y, color)) ctx.drawText(font, text, x, y, color, false);
     }
 }
 

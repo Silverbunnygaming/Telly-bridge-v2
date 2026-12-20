@@ -31,14 +31,14 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
 
     float approachYaw(LocalPlayer player, float laneYaw) {
         Vec3 pos = player.position();
-        Vec3 side = player.getRotationVector(0, laneYaw + 90);
-        double offset = pos.subtract(Vec3.atCenterOf(ledge)).dotProduct(side);
+        Vec3 side = player.calculateViewVector(0, laneYaw + 90);
+        double offset = pos.subtract(Vec3.atCenterOf(ledge)).dot(side);
         // The first sprint jump starts while the view is still turning onto the lane.
         // Its sideways impulse and the existing velocity carry into the approach.
-        double initialStrafe = player.getRotationVector(0, player.getYRot()).dotProduct(side);
-        double drift = offset + 1.75 * initialStrafe + 4 * player.getDeltaMovement().dotProduct(side);
+        double initialStrafe = player.calculateViewVector(0, player.getYRot()).dot(side);
+        double drift = offset + 1.75 * initialStrafe + 4 * player.getDeltaMovement().dot(side);
         double inward = Mth.clamp(drift, -0.18, 0.18) - drift;
-        double runway = Vec3.atCenterOf(ledge).subtract(pos).dotProduct(outward.getUnitVec3()) + 0.5;
+        double runway = Vec3.atCenterOf(ledge).subtract(pos).dot(outward.getUnitVec3()) + 0.5;
         // Keep most of the second jump's sprint impulse along the row.
         float correction = (float)Math.toDegrees(Math.atan2(inward, Math.max(2, runway)));
         return laneYaw + Mth.clamp(correction, -5, 5);
@@ -62,9 +62,9 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
     // Check the visible runway before claiming the player's keys. A longer runway is
     // checked again at takeoff, when its actual supporting block is known.
     static OpeningLedge upcoming(ClientLevel world, LocalPlayer player, float approachYaw) {
-        var footing = player.mainSupportingBlockPos.orElseGet(player::getSteppingPos);
+        var footing = player.mainSupportingBlockPos.orElseGet(player::getOnPos);
         Surface last = new Surface(launchBase(world, footing), player.getY());
-        Vec3 direction = player.getRotationVector(0, approachYaw);
+        Vec3 direction = player.calculateViewVector(0, approachYaw);
         Vec3 origin = player.position();
         if (Math.abs(direction.x) < 1e-5) {
             origin = new Vec3(Math.max(footing.getX() + .001, Math.min(footing.getX() + .999, origin.x)), origin.y, origin.z);
@@ -72,7 +72,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
             origin = new Vec3(origin.x, origin.y, Math.max(footing.getZ() + .001, Math.min(footing.getZ() + .999, origin.z)));
         }
         for (double distance = 0.25; distance <= 10.0; distance += 0.25) {
-            Vec3 sample = origin.add(direction.multiply(distance));
+            Vec3 sample = origin.add(direction.scale(distance));
             Surface next = supportAt(world, player, sample, last, 1.001);
             if (next == null) return along(last.block(), player, direction);
             last = next;
@@ -87,38 +87,38 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
     /** Use the first setup jump whose touchdown carries into the next takeoff. */
     boolean shouldJumpNow(ClientLevel world, LocalPlayer player, float approachYaw) {
         Vec3 normal = outward.getUnitVec3();
-        double edge = Vec3.atCenterOf(ledge).dotProduct(normal) + .5;
-        if (edge - player.position().dotProduct(normal) < 1) return true;
+        double edge = Vec3.atCenterOf(ledge).dot(normal) + .5;
+        if (edge - player.position().dot(normal) < 1) return true;
         AABB bounds = player.getBoundingBox();
-        Vec3 forward = player.getRotationVector(0, approachYaw);
-        Vec3 launch = player.getRotationVector(0, player.getYRot());
+        Vec3 forward = player.calculateViewVector(0, approachYaw);
+        Vec3 launch = player.calculateViewVector(0, player.getYRot());
         var floor = world.getBlockState(player.getBlockPosBelowThatAffectsMyMovement()).getBlock();
-        float friction = floor.getSlipperiness();
+        float friction = floor.getFriction();
         double speed = player.getAttributeValue(Attributes.MOVEMENT_SPEED);
         double groundInput = .98 * speed * .21600002 / (friction * friction * friction);
         double rise = player.getAttributeValue(Attributes.JUMP_STRENGTH)
-                * floor.getJumpVelocityMultiplier() + player.getJumpBoostPower();
+                * floor.getJumpFactor() + player.getJumpBoostPower();
         boolean lowerSlab = bottomSlab(world, ledge) && player.getY() > ledge.getY() + .99;
         // A one-carpet height change still uses the flat run-up. The descending
         // solver assumes in-air braking that is only enabled for a real drop.
         double ledgeTop = ledge.getY() + (lowerSlab ? .5 : 1) + (carpet(world, ledge.above()) ? CARPET_HEIGHT : 0);
         boolean levelRunway = !partial(world, player, ledge) && Math.abs(player.getY() - ledgeTop) <= CARPET_HEIGHT + .001;
         Vec3 cross = new Vec3(normal.z, 0, -normal.x);
-        double lane = player.position().subtract(Vec3.atCenterOf(ledge)).dotProduct(cross);
+        double lane = player.position().subtract(Vec3.atCenterOf(ledge)).dot(cross);
         // At an outside corner, keep walking forward while the view aligns with the runway.
         // Jumping into the side edge here leaves too little forward speed on the next landing.
-        if (levelRunway && edge - player.position().dotProduct(normal) > 2
+        if (levelRunway && edge - player.position().dot(normal) > 2
                 && Math.abs(lane) > .26 && lane * launch.dot(cross) > .025) return false;
         // A slab above a descending runway gives the setup jump more time in the air.
         // Aim the setup at the final full block using its actual top.
         boolean lowerFullBlock = !partial(world, player, ledge) && player.getY() > ledgeTop + CARPET_HEIGHT + .001;
         if ((lowerSlab || levelRunway || lowerFullBlock) && player.isSprinting()) {
-            if (edge - player.position().dotProduct(normal) > 5) return false;
+            if (edge - player.position().dot(normal) > 5) return false;
             int steps = poweredStepsToJump(player, approachYaw, rise, groundInput, friction, lowerSlab, ledgeTop);
             if (steps >= 0) return steps == 0;
         }
         Vec3 velocity = player.getDeltaMovement().multiply(1, 0, 1)
-                .add(launch.multiply((player.isSprinting() ? .2 : 0) + groundInput)).add(0, rise, 0);
+                .add(launch.scale((player.isSprinting() ? .2 : 0) + groundInput)).add(0, rise, 0);
         double airInput = player.isSprinting() ? .02548 : .0196;
         double gravity = player.getGravity();
         for (int tick = 0; tick < 40; tick++) {
@@ -129,10 +129,10 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
                 double target = launchOverhang(world, player, bounds.minY);
                 return overhang >= target;
             }
-            if (overhang > player.getWidth() || bounds.minY < ledge.getY() - 1) return true;
+            if (overhang > player.getBbWidth() || bounds.minY < ledge.getY() - 1) return true;
             double drag = tick == 0 ? friction * .91 : .91;
             velocity = new Vec3(step.x * drag, ((step.y == velocity.y ? velocity.y : 0) - gravity) * .98,
-                    step.z * drag).add(forward.multiply(airInput));
+                    step.z * drag).add(forward.scale(airInput));
         }
         return true;
     }
@@ -141,9 +141,9 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
     // on the last tile so the following flat can use its natural sprint impulse.
     private int poweredStepsToJump(LocalPlayer player, float yaw, double rise, double acceleration,
                                    double friction, boolean lowerSlab, double floor) {
-        Vec3 forward = player.getRotationVector(0, yaw);
+        Vec3 forward = player.calculateViewVector(0, yaw);
         Vec3 along = outward.getUnitVec3(), cross = new Vec3(-along.z, 0, along.x);
-        Vec3 poweredStep = forward.multiply(acceleration);
+        Vec3 poweredStep = forward.scale(acceleration);
         double drag = friction * .91, gravity = player.getGravity();
         int flight = 0;
         double y = player.getY();
@@ -156,7 +156,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         double carry = (1 - retention) / (1 - .91);
         double airTravel = .02548 * ((flight - 1) - .91 * carry) / (1 - .91);
         // Includes the sprint impulse and ground acceleration on the takeoff tick.
-        Vec3 jumpInput = player.getRotationVector(0, player.getYRot()).multiply(.2 + acceleration);
+        Vec3 jumpInput = player.calculateViewVector(0, player.getYRot()).scale(.2 + acceleration);
         Vec3 origin = player.position().subtract(Vec3.atCenterOf(ledge));
         double flatTarget = SprintBridge.flatLandingTarget();
         boolean edgeStart = !lowerSlab && flatTarget > .465;
@@ -164,10 +164,10 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         double best = Double.POSITIVE_INFINITY;
         int bestSteps = -1;
         Vec3 position = origin, velocity = player.getDeltaMovement();
-        double halfWidth = player.getWidth() * .5;
+        double halfWidth = player.getBbWidth() * .5;
         for (int steps = 0; steps <= 8; steps++) {
             Vec3 launch = velocity.add(jumpInput);
-            Vec3 landing = position.add(launch.multiply(1 + drag * carry)).add(forward.multiply(airTravel));
+            Vec3 landing = position.add(launch.scale(1 + drag * carry)).add(forward.scale(airTravel));
             double touchdown = landing.dot(along) - .5;
             double touchdownSpeed = launch.dot(along) * drag * retention + .02548 * .91 * carry * forward.dot(along);
             double beforeTouchdown = touchdown - touchdownSpeed / .91;
@@ -194,7 +194,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
             }
             Vec3 step = velocity.add(poweredStep);
             position = position.add(step);
-            velocity = step.multiply(drag);
+            velocity = step.scale(drag);
         }
         return bestSteps;
     }
@@ -206,7 +206,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         double height = player.getY(), gravity = player.getGravity();
         Vec3 velocity = player.getDeltaMovement();
         double rise = velocity.y, speed = velocity.dot(along);
-        double edge = player.position().subtract(Vec3.atCenterOf(ledge)).dotProduct(along) - .5;
+        double edge = player.position().subtract(Vec3.atCenterOf(ledge)).dot(along) - .5;
         int ticks = 0;
         do {
             height += rise;
@@ -214,7 +214,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
             ticks++;
         } while (ticks < 40 && height > ledge.getY() + 1);
         if (ticks < 2) return 1;
-        double support = player.getWidth() * .5 - .005;
+        double support = player.getBbWidth() * .5 - .005;
         double requested = Double.isFinite(target) ? Math.max(.465, target) : .465;
         SetupInputs plan = new SetupInputs(ticks, edge, speed, requested, support);
         plan.solve();
@@ -283,7 +283,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
 
     boolean readyOnLanding(ClientLevel world, LocalPlayer player, BlockPos footing) {
         if (!footing.equals(ledge)) return false;
-        double overhang = player.position().subtract(Vec3.atCenterOf(ledge)).dotProduct(outward.getUnitVec3()) - .5;
+        double overhang = player.position().subtract(Vec3.atCenterOf(ledge)).dot(outward.getUnitVec3()) - .5;
         return overhang >= launchOverhang(world, player, player.getY());
     }
 
@@ -301,8 +301,8 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
     static LandingSight landingSight(ClientLevel world, LocalPlayer player, float heading, double ahead, double runwayY) {
         AABB bounds = player.getBoundingBox();
         Vec3 velocity = player.getDeltaMovement();
-        Vec3 forward = player.getRotationVector(0, heading);
-        Vec3 input = forward.multiply(player.isSprinting() ? .02548 : .0196);
+        Vec3 forward = player.calculateViewVector(0, heading);
+        Vec3 input = forward.scale(player.isSprinting() ? .02548 : .0196);
         double gravity = player.getGravity();
         int levelCrossing = 0;
         Vec3 crossing = player.position();
@@ -325,8 +325,8 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
     }
 
     private static LandingSight sightAt(ClientLevel world, LocalPlayer player, Vec3 forward, Vec3 feet, double ahead, int ticks) {
-        var footing = new Surface(BlockPos.ofFloored(feet.x, feet.y - .001, feet.z), feet.y);
-        Vec3 sight = feet.add(forward.multiply(ahead));
+        var footing = new Surface(BlockPos.containing(feet.x, feet.y - .001, feet.z), feet.y);
+        Vec3 sight = feet.add(forward.scale(ahead));
         Surface nearby = supportAt(world, player, sight, footing);
         double height = nearby == null ? footing.height() : nearby.height();
         double eye = feet.y + player.getEyePosition().y - player.getY();
@@ -335,8 +335,8 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
 
     static boolean runwayContinues(ClientLevel world, LocalPlayer player, Surface footing, Vec3 rear, float laneYaw) {
         if (supportAt(world, player, rear, footing) != null) return true;
-        Direction lane = Direction.fromHorizontalDegrees(laneYaw);
-        if (Math.abs(Mth.wrapDegrees(laneYaw - lane.getPositiveHorizontalDegrees())) > 0.01f) return false;
+        Direction lane = Direction.fromYRot(laneYaw);
+        if (Math.abs(Mth.wrapDegrees(laneYaw - lane.toYRot())) > 0.01f) return false;
         // The center of the feet can overhang the side while the player is still
         // standing on the runway. Check the supported strip at the same forward distance.
         BlockPos block = footing.block();
@@ -354,7 +354,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
     }
 
     private static Surface supportAt(ClientLevel world, LocalPlayer player, Vec3 sample, Surface from, double maxDrop) {
-        BlockPos cell = BlockPos.ofFloored(sample.x, from.block().getY(), sample.z);
+        BlockPos cell = BlockPos.containing(sample.x, from.block().getY(), sample.z);
         Surface best = null;
         for (int dy = -1; dy <= 1; dy++) {
             BlockPos candidate = cell.above(dy);
@@ -369,34 +369,34 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
                 double px = candidate.getX() + Mth.clamp(x, box.minX + 0.002, box.maxX - 0.002);
                 double pz = candidate.getZ() + Mth.clamp(z, box.minZ + 0.002, box.maxZ - 0.002);
                 AABB headroom = new AABB(px - 0.001, top + 0.001, pz - 0.001,
-                        px + 0.001, top + player.getHeight(), pz + 0.001);
-                if (world.isSpaceEmpty(player, headroom)) best = new Surface(launchBase(world, candidate), top);
+                        px + 0.001, top + player.getBbHeight(), pz + 0.001);
+                if (world.noCollision(player, headroom)) best = new Surface(launchBase(world, candidate), top);
             }
         }
         return best;
     }
 
     static OpeningLedge atTakeoff(BlockPos footing, LocalPlayer player, OpeningLedge runwayEnd) {
-        Vec3 heading = player.getRotationVector(0, player.getYRot());
+        Vec3 heading = player.calculateViewVector(0, player.getYRot());
         // A foot can overhang the side as well as the front of the launch block.
         // Keep the exposed face found along the runway in that case.
-        if (runwayEnd != null && footing.equals(runwayEnd.ledge) && player.level().getBlockState(footing.offset(runwayEnd.outward)).isReplaceable()) return runwayEnd;
+        if (runwayEnd != null && footing.equals(runwayEnd.ledge) && player.level().getBlockState(footing.offset(runwayEnd.outward)).canBeReplaced()) return runwayEnd;
         OpeningLedge actual = along(footing, player, heading);
         if (runwayEnd == null || actual.outward != runwayEnd.outward) return actual;
 
         // At a seam vanilla reports one supporting block even when both rows
         // support the player. Keep the planned row if the jump is moving into it.
         Direction.Axis cross = actual.outward.getAxis() == Direction.Axis.Z ? Direction.Axis.X : Direction.Axis.Z;
-        int offset = runwayEnd.ledge.getComponentAlongAxis(cross) - footing.getComponentAlongAxis(cross);
+        int offset = runwayEnd.ledge.get(cross) - footing.get(cross);
         if (Math.abs(offset) != 1 || !footing.offset(cross, offset).equals(runwayEnd.ledge)) return actual;
         var world = player.level();
         if (partial(world, player, footing) || partial(world, player, runwayEnd.ledge)
-                || !world.getBlockState(runwayEnd.ledge.offset(runwayEnd.outward)).isReplaceable()) return actual;
-        double edge = Math.max(footing.getComponentAlongAxis(cross), runwayEnd.ledge.getComponentAlongAxis(cross));
+                || !world.getBlockState(runwayEnd.ledge.offset(runwayEnd.outward)).canBeReplaced()) return actual;
+        double edge = Math.max(footing.get(cross), runwayEnd.ledge.get(cross));
         AABB feet = player.getBoundingBox();
         if (feet.min(cross) >= edge || feet.max(cross) <= edge) return actual;
-        double lateral = player.getDeltaMovement().getComponentAlongAxis(cross);
-        return lateral * offset > 0 && heading.getComponentAlongAxis(cross) * offset >= 0 ? runwayEnd : actual;
+        double lateral = player.getDeltaMovement().get(cross);
+        return lateral * offset > 0 && heading.get(cross) * offset >= 0 ? runwayEnd : actual;
     }
 
     private static OpeningLedge along(BlockPos pos, LocalPlayer player, Vec3 heading) {
@@ -410,22 +410,22 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         Direction other = tx < tz ? zSide : xSide;
         // Near a runway corner the ray can cross into the adjacent runway block
         // before it crosses the exposed front face used by the four-block row.
-        if (!player.level().getBlockState(pos.offset(side)).isReplaceable()
-                && heading.dotProduct(other.getUnitVec3()) > 0.7
-                && player.level().getBlockState(pos.offset(other)).isReplaceable()) side = other;
+        if (!player.level().getBlockState(pos.offset(side)).canBeReplaced()
+                && heading.dot(other.getUnitVec3()) > 0.7
+                && player.level().getBlockState(pos.offset(other)).canBeReplaced()) side = other;
         return new OpeningLedge(pos, side);
     }
 
     boolean canApproach(ClientLevel world, LocalPlayer player, float approachYaw) {
-        Vec3 forward = player.getRotationVector(0, approachYaw);
+        Vec3 forward = player.calculateViewVector(0, approachYaw);
         Vec3 normal = outward.getUnitVec3();
         double along = forward.dot(normal);
         if (along <= 0) return false;
-        double toFace = Vec3.atCenterOf(ledge).subtract(player.getEyePosition()).dotProduct(normal) + 0.5;
+        double toFace = Vec3.atCenterOf(ledge).subtract(player.getEyePosition()).dot(normal) + 0.5;
         // Preview the descending approach from beyond the ledge. The live click
         // repeats the raycast and the item-specific placement check from the real eye.
         for (double run : APPROACH_DISTANCES) {
-            Vec3 point = player.getEyePosition().add(forward.multiply((toFace + run) / along));
+            Vec3 point = player.getEyePosition().add(forward.scale((toFace + run) / along));
             Vec3 eye = new Vec3(point.x, ledge.getY() + 3.35, point.z);
             if (find(world, player, eye, approachYaw - 180, false) != null) return true;
         }
@@ -441,7 +441,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         var face = new BridgeAim.Face(ledge, outward);
         VoxelShape shape = world.getBlockState(ledge).getShape(world, ledge, CollisionContext.of(player));
         boolean xNormal = outward.getAxis() == Direction.Axis.X;
-        Vec3 back = player.getRotationVector(0, backYaw);
+        Vec3 back = player.calculateViewVector(0, backYaw);
         double reach = player.blockInteractionRange();
         Angles best = null;
         double bestScore = Double.POSITIVE_INFINITY;
@@ -464,9 +464,9 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
                     float yaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));
                     double score = Math.abs(Mth.wrapDegrees(yaw - backYaw)) + Math.abs(fraction - preferredHeight) * 0.01;
                     if (score >= bestScore) continue;
-                    BlockHitResult hit = world.clip(new ClipContext(eye, eye.add(delta.normalize().multiply(reach)),
+                    BlockHitResult hit = world.clip(new ClipContext(eye, eye.add(delta.normalize().scale(reach)),
                             ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
-                    if (!face.matches(hit) || hit.getLocation().squaredDistanceTo(target) > 1.0e-6
+                    if (!face.matches(hit) || hit.getLocation().distanceToSqr(target) > 1.0e-6
                             || !placeable(player, hit, live)) continue;
                     bestScore = score;
                     best = new Angles(yaw, (float) Math.toDegrees(Math.atan2(-delta.y, delta.horizontalDistance())));
@@ -482,7 +482,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
         if (!context.canPlace()) return false;
         context = item.getPlacementContext(context);
         BlockPos destination = ledge.offset(outward);
-        if (context == null || !context.getBlockPos().equals(destination)) return false;
+        if (context == null || !context.getClickedPos().equals(destination)) return false;
         // At takeoff the player can still overhang the future placement cell.
         // Check that collision from the actual pose before sending the first Use.
         if (!live && player.getBoundingBox().intersects(new AABB(destination))) return true;

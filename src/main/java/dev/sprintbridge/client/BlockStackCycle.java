@@ -11,7 +11,7 @@ import net.minecraft.world.item.ItemStack;
 final class BlockStackCycle {
     private int slot = -1;
     private int switchAt, visitLeft;
-    private final Item[] items = new Item[Inventory.getHotbarSize()];
+    private final Item[] items = new Item[Inventory.getSelectionSize()];
     private final int[] remaining = new int[items.length];
     private final long[] lastUse = new long[items.length];
 

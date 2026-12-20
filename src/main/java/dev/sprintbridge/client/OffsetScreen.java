@@ -19,7 +19,7 @@ final class OffsetScreen extends Screen implements OffsetLayout.View {
         OffsetLayout.build(editor,this,w);
     }
     @Override public void button(int dx,int row,int span,String label,OffsetLayout.Action action) {
-        addRenderableWidget(Button.builder(Component.literal(textRenderer.trimToWidth(label,span-8)),b->{
+        addRenderableWidget(Button.builder(Component.literal(font.trimToWidth(label,span-8)),b->{
             try { action.run(); } catch (IOException | SecurityException ex) { editor.status="Error: "+ex.getMessage(); }
             if (minecraft.gui.screen()==this) clearAndInit();
         }).dimensions(x+dx,y+row*step,span,step-2).build());
@@ -44,8 +44,8 @@ final class OffsetScreen extends Screen implements OffsetLayout.View {
     @Override public void extractRenderState(GuiGraphicsExtractor ctx,int mx,int my,float dt) {
         MenuArt.rounded(ctx,x-5,y-17,w+10,step*9+36,5,0xff17171a);
         String title = editor.title();
-        ctx.centeredText(textRenderer,textRenderer.trimToWidth(title,w),width/2,y-13,0xffffffff);
-        ctx.centeredText(textRenderer,textRenderer.trimToWidth(editor.status,w),width/2,y+9*step+3,0xffdddddd);
+        ctx.centeredText(font,font.trimToWidth(title,w),width/2,y-13,0xffffffff);
+        ctx.centeredText(font,font.trimToWidth(editor.status,w),width/2,y+9*step+3,0xffdddddd);
         super.extractRenderState(ctx,mx,my,dt);
     }
     @Override public void close() { minecraft.gui.setScreen(parent); }

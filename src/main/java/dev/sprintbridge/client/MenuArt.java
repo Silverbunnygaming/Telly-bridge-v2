@@ -10,8 +10,8 @@ import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.resources.Identifier;
 
 final class MenuArt {
-    private static final Identifier TEXT = Identifier.of("sprintbridge", "textures/gui/labels.png");
-    private static final Identifier CIRCLE = Identifier.of("sprintbridge", "textures/gui/circle.png");
+    private static final Identifier TEXT = Identifier.fromNamespaceAndPath("sprintbridge", "textures/gui/labels.png");
+    private static final Identifier CIRCLE = Identifier.fromNamespaceAndPath("sprintbridge", "textures/gui/circle.png");
     private record Region(int x, int y, int w, int h) {}
     private static final Map<String, Region> LABELS = new HashMap<>();
     private static final int HEIGHT;

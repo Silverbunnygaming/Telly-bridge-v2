@@ -17,7 +17,7 @@ import net.minecraft.resources.Identifier;
 
 final class CreditArtwork {
     private static final String CERTIFICATE = "521a87af6fab8e4671747789cdc7a1a377b71534092c50fe4d00231a148040b4";
-    private static final Identifier IMAGE = Identifier.of("sprintbridge", "signed_credit_card");
+    private static final Identifier IMAGE = Identifier.fromNamespaceAndPath("sprintbridge", "signed_credit_card");
     private static boolean loaded, verified;
 
     private static InputStream resource(String name) throws IOException {
