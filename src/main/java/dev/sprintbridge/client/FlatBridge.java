@@ -19,15 +19,15 @@ final class FlatBridge {
     }
 
     private static double fiveAdvance(LocalPlayer player, OpeningLedge ledge) {
-        Vec3 outward = ledge.outward().getDoubleVector();
-        Vec3 facing = player.getRotationVector(0, player.getYaw());
-        Vec3 start = player.getEntityPos().subtract(Vec3.ofCenter(ledge.ledge()));
-        double alignment = facing.dotProduct(outward);
-        if (alignment < 0.94 || player.getVelocity().dotProduct(outward) <= 0) return 0;
+        Vec3 outward = ledge.outward().getUnitVec3();
+        Vec3 facing = player.getRotationVector(0, player.getYRot());
+        Vec3 start = player.position().subtract(Vec3.atCenterOf(ledge.ledge()));
+        double alignment = facing.dot(outward);
+        if (alignment < 0.94 || player.getDeltaMovement().dotProduct(outward) <= 0) return 0;
 
         // Predict the powered sprint jump from the actual launch position. The first
         // move uses ground friction, then the remaining moves use air acceleration.
-        Vec3 move = player.getVelocity().add(facing.multiply(0.2 + 0.1274));
+        Vec3 move = player.getDeltaMovement().add(facing.multiply(0.2 + 0.1274));
         Vec3 travel = start.add(move);
         Vec3 velocity = move.multiply(0.546);
         double feet = player.getY() + 0.42;
@@ -44,11 +44,11 @@ final class FlatBridge {
         // Block five starts 4.5 blocks from the launch block's center. Allow some
         // room on its top for the final face contact and the first-grounded jump.
         double lateral = ledge.outward().getOffsetX() == 0 ? travel.x : travel.z;
-        return Math.abs(lateral) <= 0.55 ? travel.dotProduct(outward) : 0;
+        return Math.abs(lateral) <= 0.55 ? travel.dot(outward) : 0;
     }
 
     static int ticksToFloor(LocalPlayer player, int floorY) {
-        double y = player.getY(), v = player.getVelocity().y;
+        double y = player.getY(), v = player.getDeltaMovement().y;
         for (int tick = 1; tick <= 20; tick++) {
             y += v;
             if (v < 0 && y <= floorY) return tick;
@@ -64,12 +64,12 @@ final class FlatBridge {
         if (!(target >= .465) || !player.isSprinting()) return 0;
         int ticks = ticksToFloor(player, block(4).getY() + 1);
         if (ticks < 8 || ticks > 11) return 0;
-        Vec3 along = aim.outward().getDoubleVector(), across = new Vec3(-along.z, 0, along.x);
-        Vec3 position = player.getEntityPos().subtract(Vec3.ofCenter(block(4)));
+        Vec3 along = aim.outward().getUnitVec3(), across = new Vec3(-along.z, 0, along.x);
+        Vec3 position = player.position().subtract(Vec3.atCenterOf(block(4)));
         double carry = (1 - Math.pow(.91, ticks)) / .09;
-        Vec3 projected = position.add(player.getVelocity().multiply(carry));
-        double edge = projected.dotProduct(along) - .5;
-        double lane = projected.dotProduct(across);
+        Vec3 projected = position.add(player.getDeltaMovement().multiply(carry));
+        double edge = projected.dot(along) - .5;
+        double lane = projected.dot(across);
         double travel = 0;
         for (int remaining = 1; remaining <= ticks; remaining++) {
             travel = 1 + .91 * travel;
@@ -77,14 +77,14 @@ final class FlatBridge {
             edge += input * travel;
         }
         if (edge <= target + .012) return 0;
-        Vec3 straight = player.getRotationVector(0, player.getYaw());
+        Vec3 straight = player.getRotationVector(0, player.getYRot());
         int best = 0;
         double bestCost = Math.abs(edge - target) + .12 * Math.abs(lane);
         for (int side = -1; side <= 1; side += 2) {
-            Vec3 delta = player.getRotationVector(0, player.getYaw() + side * 45).subtract(straight).multiply(.02548 * carry);
-            double nextLane = lane + delta.dotProduct(across);
+            Vec3 delta = player.getRotationVector(0, player.getYRot() + side * 45).subtract(straight).multiply(.02548 * carry);
+            double nextLane = lane + delta.dot(across);
             if (Math.abs(nextLane) > Math.max(.19, Math.abs(lane) - .025)) continue;
-            double cost = Math.abs(edge + delta.dotProduct(along) - target) + .12 * Math.abs(nextLane);
+            double cost = Math.abs(edge + delta.dot(along) - target) + .12 * Math.abs(nextLane);
             if (cost + .004 < bestCost) {
                 bestCost = cost;
                 best = side;
@@ -102,7 +102,7 @@ final class FlatBridge {
     }
 
     boolean wouldOvershoot(LocalPlayer player, int ticks, double target, boolean consecutive, int blocks) {
-        Vec3 position = player.getEyePos(), velocity = player.getVelocity();
+        Vec3 position = player.getEyePosition(), velocity = player.getDeltaMovement();
         Vec3 beforeLanding = position;
         for (int t = ticks; t > 0; t--) {
             if (t == 1) beforeLanding = position;
@@ -114,16 +114,16 @@ final class FlatBridge {
             position = position.add(step);
             velocity = step.multiply(0.91);
         }
-        Vec3 front = Vec3.ofCenter(block(blocks)).add(aim.outward().getDoubleVector().multiply(0.5));
+        Vec3 front = Vec3.atCenterOf(block(blocks)).add(aim.outward().getUnitVec3().multiply(0.5));
         // Let the feet approach the edge, keeping a strip of the footprint on the block.
         double safeOverhang = player.getWidth() / 2.0 - .07;
-        double powered = position.subtract(front).dotProduct(aim.outward().getDoubleVector());
+        double powered = position.subtract(front).dotProduct(aim.outward().getUnitVec3());
         if (!Double.isFinite(target)) return powered > safeOverhang;
         // Even the highest target requires positive footing before the last horizontal move.
         double margin = .013 - Math.min(.007, Math.max(0, target - .545));
         double overlapLimit = player.getWidth() * .5 - margin;
         if (consecutive) {
-            double preceding = beforeLanding.subtract(front).dotProduct(aim.outward().getDoubleVector());
+            double preceding = beforeLanding.subtract(front).dotProduct(aim.outward().getUnitVec3());
             // Preserve late acceleration inside the landing tolerance. An unnecessary
             // release here costs speed on the rebound, when there is no time to regain it.
             if (target >= .465 && ticks <= 4 && powered <= target + .018
@@ -146,7 +146,7 @@ final class FlatBridge {
             }
             return releaseNow;
         }
-        if (beforeLanding.subtract(front).dotProduct(aim.outward().getDoubleVector()) > overlapLimit) return true;
+        if (beforeLanding.subtract(front).dotProduct(aim.outward().getUnitVec3()) > overlapLimit) return true;
         // Withholding one air input affects every remaining move. Coast only
         // when it brings the expected landing closer to the selected coordinate.
         double coastDistance = .02548 * (1 - Math.pow(.91, ticks)) / (1 - .91);

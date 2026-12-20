@@ -23,19 +23,19 @@ final class SpeedFinish {
         this.aim = aim;
         this.sightFraction = sightFraction;
         this.preferredDip = preferredDip;
-        incomingPitch = player.getPitch();
-        reach = player.getBlockInteractionRange();
+        incomingPitch = player.getXRot();
+        reach = player.blockInteractionRange();
         heading = player.getRotationVector(0, yaw);
-        touchdown = player.isOnGround() ? 0 : FlatBridge.ticksToFloor(player, aim.ledge().getY() + 2);
+        touchdown = player.onGround() ? 0 : FlatBridge.ticksToFloor(player, aim.ledge().getY() + 2);
         eyes = new Vec3[touchdown + 4];
         bodies = new AABB[eyes.length];
         Vec3 diagonal = player.getRotationVector(0, yaw + 180 - sign * 45);
-        eyes[0] = player.getEyePos();
+        eyes[0] = player.getEyePosition();
         bodies[0] = player.getBoundingBox();
-        Vec3 velocity = player.getVelocity();
+        Vec3 velocity = player.getDeltaMovement();
         for (int t = 1; t < eyes.length; t++) {
             double acceleration = t > touchdown ? 0.098 : .0196;
-            Vec3 input = heading.negate();
+            Vec3 input = heading.reverse();
             if (t <= brakeTicks) input = input.add(heading.z * sign, 0, -heading.x * sign).normalize();
             if (t <= touchdown && (t > coastDelay && t <= coastDelay + coastTicks || t > touchdown - lateCoast)) acceleration = 0;
             Vec3 movement = turningInputs != null && t <= turningInputs.length && acceleration != 0 && t <= touchdown
@@ -48,7 +48,7 @@ final class SpeedFinish {
             Vec3 step = velocity.add(movement);
             if (t >= touchdown) step = new Vec3(step.x, aim.ledge().getY() + 2 - bodies[t-1].minY, step.z);
             eyes[t] = eyes[t-1].add(step);
-            bodies[t] = bodies[t-1].offset(step);
+            bodies[t] = bodies[t-1].move(step);
             double drag = t > touchdown ? 0.546 : 0.91;
             velocity = new Vec3(step.x * drag, (step.y - 0.08) * 0.98, step.z * drag);
         }
@@ -66,24 +66,24 @@ final class SpeedFinish {
     }
 
     double landingAdvance() {
-        return bodies[touchdown].getCenter().subtract(Vec3.ofCenter(aim.ledge())).dotProduct(aim.outward().getDoubleVector());
+        return bodies[touchdown].getCenter().subtract(Vec3.atCenterOf(aim.ledge())).dotProduct(aim.outward().getUnitVec3());
     }
 
     int ticksToLanding() { return touchdown; }
 
     double sideExitCost(int sign, boolean centered) {
-        Vec3 row = aim.outward().getDoubleVector();
+        Vec3 row = aim.outward().getUnitVec3();
         Vec3 side = new Vec3(-row.z * sign, 0, row.x * sign);
-        Vec3 relative = bodies[touchdown].getCenter().subtract(Vec3.ofCenter(aim.ledge()));
-        double velocity = touchdown == 0 ? 0 : .91 * eyes[touchdown].subtract(eyes[touchdown - 1]).dotProduct(side);
-        double exit = relative.dotProduct(side) + 3 * velocity;
+        Vec3 relative = bodies[touchdown].getCenter().subtract(Vec3.atCenterOf(aim.ledge()));
+        double velocity = touchdown == 0 ? 0 : .91 * eyes[touchdown].subtract(eyes[touchdown - 1]).dot(side);
+        double exit = relative.dot(side) + 3 * velocity;
         if (centered) return .12 * Math.abs(exit) + 2 * Math.max(0, Math.abs(exit) - .25);
         return 3 * Math.max(0, -.20 - exit) + 3 * Math.max(0, exit - .62);
     }
 
     double forwardSpeedAtLanding() {
         if (touchdown == 0) return 0;
-        return eyes[touchdown].subtract(eyes[touchdown - 1]).dotProduct(aim.outward().getDoubleVector()) * .91;
+        return eyes[touchdown].subtract(eyes[touchdown - 1]).dotProduct(aim.outward().getUnitVec3()) * .91;
     }
 
     record ClassicLook(float pitch, int turnTicks, float dip, boolean capLast, int dipFrom, int dipUntil,
@@ -170,7 +170,7 @@ final class SpeedFinish {
                 AABB block = new AABB(face.destination());
                 for (int j = i; j <= span - order.length + i; j++) {
                     int tick = start + j;
-                    if (!bodies[tick].expand(.015, 0, .015).intersects(block))
+                    if (!bodies[tick].inflate(.015, 0, .015).intersects(block))
                         ranges[i][j] = window(aim, face, eyes[tick], heading, reach, .07, .07);
                 }
             }
@@ -354,13 +354,13 @@ final class SpeedFinish {
         if (touchdown < start + 3 || touchdown > 12) return null;
         int end = touchdown - 1;
         // Only defer the landing block if the preceding block firmly supports the feet.
-        if (supports(bodies[end].expand(-.08, 0, -.08), aim.recoveryFace(2, rise).destination())) end++;
+        if (supports(bodies[end].inflate(-.08, 0, -.08), aim.recoveryFace(2, rise).destination())) end++;
         Window[][] faces = new Window[4][end + 1];
         for (int i = 0; i < faces.length; i++) {
             BridgeAim.Face face = aim.recoveryFace(i, rise);
             AABB block = new AABB(face.destination());
             for (int tick = start + i; tick <= end - (3 - i); tick++) {
-                if (!bodies[tick].expand(.015, 0, .015).intersects(block))
+                if (!bodies[tick].inflate(.015, 0, .015).intersects(block))
                     faces[i][tick] = window(aim, face, eyes[tick], heading, reach, .07, .07);
             }
         }
@@ -431,7 +431,7 @@ final class SpeedFinish {
             int lastTick = limit - (order.length - index);
             for (int tick = earliestTick + index; tick <= lastTick; tick++) {
                 if (tick == touchdown && index != order.length - 1) continue;
-                if ((entryTicks > 0 ? bodies[tick].expand(.035, 0, .035) : bodies[tick]).intersects(block)) continue;
+                if ((entryTicks > 0 ? bodies[tick].inflate(.035, 0, .035) : bodies[tick]).intersects(block)) continue;
                 Window fit = entryTicks > 0
                         ? window(aim, face, eyes[tick], heading, reach, .045, .06)
                         : window(face, eyes[tick]);
@@ -553,10 +553,10 @@ final class SpeedFinish {
     }
 
     static Window window(BridgeAim aim, BridgeAim.Face face, Vec3 eye, Vec3 heading, double reach, double inset, double sideInset) {
-        Vec3 outward = aim.outward().getDoubleVector();
-        Vec3 front = Vec3.ofCenter(face.anchor()).add(outward.multiply(0.5));
-        double toward = -heading.dotProduct(outward);
-        double run = eye.subtract(front).dotProduct(outward) / toward;
+        Vec3 outward = aim.outward().getUnitVec3();
+        Vec3 front = Vec3.atCenterOf(face.anchor()).add(outward.multiply(0.5));
+        double toward = -heading.dot(outward);
+        double run = eye.subtract(front).dot(outward) / toward;
         boolean top = face.side() == Direction.UP;
         if (toward <= 0 || run <= 0 && !top) return null;
         double drop = eye.y - face.anchor().getY() - 1;

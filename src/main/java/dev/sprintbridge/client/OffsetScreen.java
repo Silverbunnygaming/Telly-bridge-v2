@@ -19,13 +19,13 @@ final class OffsetScreen extends Screen implements OffsetLayout.View {
         OffsetLayout.build(editor,this,w);
     }
     @Override public void button(int dx,int row,int span,String label,OffsetLayout.Action action) {
-        addDrawableChild(Button.builder(Component.literal(textRenderer.trimToWidth(label,span-8)),b->{
+        addRenderableWidget(Button.builder(Component.literal(textRenderer.trimToWidth(label,span-8)),b->{
             try { action.run(); } catch (IOException | SecurityException ex) { editor.status="Error: "+ex.getMessage(); }
-            if (client.currentScreen==this) clearAndInit();
+            if (minecraft.gui.screen()==this) clearAndInit();
         }).dimensions(x+dx,y+row*step,span,step-2).build());
     }
     @Override public void slider(int row,OffsetEditor.Knob axis) {
-        addDrawableChild(new AbstractSliderButton(x,y+row*step,w,step-2,Component.literal(axis.caption(axis.get())),(axis.get()-axis.min)/(double)(axis.max-axis.min)) {
+        addRenderableWidget(new AbstractSliderButton(x,y+row*step,w,step-2,Component.literal(axis.caption(axis.get())),(axis.get()-axis.min)/(double)(axis.max-axis.min)) {
             @Override protected void updateMessage() { setMessage(Component.literal(axis.caption(axis.min+(int)Math.round((axis.max-axis.min)*value)))); }
             @Override protected void applyValue() { axis.set(axis.min+(int)Math.round((axis.max-axis.min)*value)); }
             @Override public boolean keyPressed(KeyEvent key) {
@@ -41,12 +41,12 @@ final class OffsetScreen extends Screen implements OffsetLayout.View {
             }
         });
     }
-    @Override public void render(GuiGraphicsExtractor ctx,int mx,int my,float dt) {
+    @Override public void extractRenderState(GuiGraphicsExtractor ctx,int mx,int my,float dt) {
         MenuArt.rounded(ctx,x-5,y-17,w+10,step*9+36,5,0xff17171a);
         String title = editor.title();
-        ctx.drawCenteredTextWithShadow(textRenderer,textRenderer.trimToWidth(title,w),width/2,y-13,0xffffffff);
-        ctx.drawCenteredTextWithShadow(textRenderer,textRenderer.trimToWidth(editor.status,w),width/2,y+9*step+3,0xffdddddd);
-        super.render(ctx,mx,my,dt);
+        ctx.centeredText(textRenderer,textRenderer.trimToWidth(title,w),width/2,y-13,0xffffffff);
+        ctx.centeredText(textRenderer,textRenderer.trimToWidth(editor.status,w),width/2,y+9*step+3,0xffdddddd);
+        super.extractRenderState(ctx,mx,my,dt);
     }
-    @Override public void close() { client.setScreen(parent); }
+    @Override public void close() { minecraft.gui.setScreen(parent); }
 }

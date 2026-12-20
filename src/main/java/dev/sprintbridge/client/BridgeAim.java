@@ -23,7 +23,7 @@ record BridgeAim(BlockPos ledge, Direction outward, Vec3 back) {
 
         boolean matches(BlockHitResult hit) {
             return hit != null && hit.getType() == HitResult.Type.BLOCK
-                    && anchor.equals(hit.getBlockPos()) && hit.getSide() == side;
+                    && anchor.equals(hit.getBlockPos()) && hit.getDirection() == side;
         }
     }
 
@@ -38,7 +38,7 @@ record BridgeAim(BlockPos ledge, Direction outward, Vec3 back) {
             case 1 -> new Face(first, Direction.UP);
             case 2 -> new Face(first, outward);
             case 3 -> new Face(second, Direction.UP);
-            case 4 -> new Face(second.up(), outward);
+            case 4 -> new Face(second.above(), outward);
             default -> throw new IllegalArgumentException("Flat speed placement index " + index);
         };
     }
@@ -49,9 +49,9 @@ record BridgeAim(BlockPos ledge, Direction outward, Vec3 back) {
         return switch (index) {
             case 0 -> new Face(ledge, outward);
             case 1 -> new Face(first, Direction.UP);
-            case 2 -> new Face(first.up(), outward);
-            case 3 -> new Face(first.up().offset(outward), outward);
-            case 4 -> new Face(first.up().offset(outward), Direction.UP);
+            case 2 -> new Face(first.above(), outward);
+            case 3 -> new Face(first.above().offset(outward), outward);
+            case 4 -> new Face(first.above().offset(outward), Direction.UP);
             default -> throw new IllegalArgumentException("Speed placement index " + index);
         };
     }
@@ -71,9 +71,9 @@ record BridgeAim(BlockPos ledge, Direction outward, Vec3 back) {
     boolean wouldLeaveFooting(LocalPlayer player) {
         int ticks = FlatBridge.ticksToFloor(player, ledge().getY() + 2);
         if (ticks != 2 && ticks != 3) return false;
-        Vec3 along = outward().getDoubleVector();
-        double edge = player.getEntityPos().subtract(Vec3.ofCenter(ledge())).dotProduct(along) - CLASSIC_FRONT_EDGE;
-        double speed = player.getVelocity().dotProduct(along);
+        Vec3 along = outward().getUnitVec3();
+        double edge = player.position().subtract(Vec3.atCenterOf(ledge())).dotProduct(along) - CLASSIC_FRONT_EDGE;
+        double speed = player.getDeltaMovement().dotProduct(along);
         for (int t = 1; t < ticks; t++) {
             speed += .0196;
             edge += speed;
@@ -95,25 +95,25 @@ record BridgeAim(BlockPos ledge, Direction outward, Vec3 back) {
     }
 
     float pitch(ClientLevel world, LocalPlayer player, Face target, Vec3 heading, double preferred, float currentPitch) {
-        return pitch(world, player, player.getEyePos(), target, heading, preferred, currentPitch);
+        return pitch(world, player, player.getEyePosition(), target, heading, preferred, currentPitch);
     }
 
     float pitch(ClientLevel world, LocalPlayer player, Vec3 eye, Face target, Vec3 heading, double preferred, float currentPitch) {
         float closest = Float.NaN;
-        Vec3 outer = Vec3.ofCenter(target.anchor()).add(outward.getDoubleVector().multiply(0.5));
-        double reach = player.getBlockInteractionRange();
+        Vec3 outer = Vec3.atCenterOf(target.anchor()).add(outward.getUnitVec3().multiply(0.5));
+        double reach = player.blockInteractionRange();
         boolean top = target.side() == Direction.UP;
         double[] fractions = top ? TOP_DEPTHS : SIDE_HEIGHTS;
         for (int index = -1; index < fractions.length; index++) {
             double fraction = index < 0 ? preferred : fractions[index];
-            Vec3 point = top ? outer.subtract(outward.getDoubleVector().multiply(fraction)) : outer;
+            Vec3 point = top ? outer.subtract(outward.getUnitVec3().multiply(fraction)) : outer;
             double run = outward.getAxis() == Direction.Axis.X ? (point.x - eye.x) / heading.x : (point.z - eye.z) / heading.z;
             if (!(run > 0 && run < reach)) continue;
             double rise = target.anchor().getY() + (top ? 1 : fraction) - eye.y;
             Vec3 ray = heading.multiply(run).add(0, rise, 0);
-            if (ray.lengthSquared() > reach * reach) continue;
-            BlockHitResult hit = world.raycast(new ClipContext(eye, eye.add(ray.normalize().multiply(reach)),
-                    ClipContext.ShapeType.OUTLINE, ClipContext.FluidHandling.NONE, player));
+            if (ray.lengthSqr() > reach * reach) continue;
+            BlockHitResult hit = world.clip(new ClipContext(eye, eye.add(ray.normalize().multiply(reach)),
+                    ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
             if (target.matches(hit)) {
                 float pitch = (float) Math.toDegrees(Math.atan2(-rise, run));
                 if (!Float.isFinite(currentPitch)) return pitch;

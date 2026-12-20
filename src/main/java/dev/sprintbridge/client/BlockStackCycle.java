@@ -32,7 +32,7 @@ final class BlockStackCycle {
     boolean update(Inventory inventory, long tick) {
         int selected = inventory.getSelectedSlot();
         for (int i = 0; i < items.length; i++) {
-            ItemStack observed = inventory.getStack(i);
+            ItemStack observed = inventory.getItem(i);
             // Between inventory acknowledgements the client can briefly show a
             // count from before the last use. Keep our own count of confirmed
             // placements. An idle slot can resync after a pickup or refill.
@@ -45,7 +45,7 @@ final class BlockStackCycle {
                 remaining[i] = Math.min(remaining[i], observed.getCount());
             }
         }
-        ItemStack stack = inventory.getStack(selected);
+        ItemStack stack = inventory.getItem(selected);
         if (!stack.isEmpty()) {
             if (!(stack.getItem() instanceof BlockItem)) {
                 slot = -1;

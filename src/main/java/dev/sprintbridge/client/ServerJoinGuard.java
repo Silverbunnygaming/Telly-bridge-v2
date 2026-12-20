@@ -14,7 +14,7 @@ final class ServerJoinGuard {
     private static Object warned;
 
     static boolean allowed(Minecraft client) {
-        ServerData info = client.getCurrentServerEntry();
+        ServerData info = client.getCurrentServer();
         String address = info == null ? null : info.address;
         if (!java.util.Objects.equals(lastAddress, address)) {
             lastAddress = address;
@@ -28,8 +28,8 @@ final class ServerJoinGuard {
         if (mc.player == null) { warned = null; return; }
         if (allowed(mc) || warned == mc.player) return;
         warned = mc.player;
-        if (restricted && mc.getNetworkHandler() != null)
-            mc.getNetworkHandler().getConnection().disconnect(Component.literal(ServerPolicy.BLOCKED));
+        if (restricted && mc.getConnection() != null)
+            mc.getConnection().getConnection().disconnect(Component.literal(ServerPolicy.BLOCKED));
         else mc.player.sendMessage(Component.literal(ServerPolicy.INVALID), false);
     }
 }

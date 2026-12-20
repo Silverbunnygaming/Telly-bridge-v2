@@ -16,7 +16,7 @@ abstract class CreditsKeyboardMixin {
     private void sprintbridge$showCredits(long window, int action, KeyEvent key, CallbackInfo ci) {
         if (action != GLFW.GLFW_PRESS || key.key() != GLFW.GLFW_KEY_UP) return;
         var client = Minecraft.getInstance();
-        if (window != client.getWindow().getHandle() || client.world == null || client.player == null || client.currentScreen != null) return;
+        if (window != client.getWindow().handle() || client.level == null || client.player == null || client.gui.screen() != null) return;
         CreditScreen.open(client);
         ci.cancel();
     }

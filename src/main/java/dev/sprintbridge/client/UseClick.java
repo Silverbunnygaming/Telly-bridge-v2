@@ -31,8 +31,8 @@ final class UseClick {
 
     static boolean press(Minecraft client) {
         release(client);
-        KeyMapping use = client.options.useKey;
-        if (client.currentScreen != null || client.getOverlay() != null || !client.isWindowFocused())
+        KeyMapping use = client.options.keyUse;
+        if (client.gui.screen() != null || client.gui.overlay() != null || !client.isWindowActive())
             return blocked("Game window could not accept input");
         if (use.isUnbound()) return blocked("Use Item/Place Block is unbound");
         if (down >= 0 || use.isDown()) return blocked("Use Item/Place Block was already held");
@@ -50,7 +50,7 @@ final class UseClick {
     }
 
     static void update(Minecraft client) {
-        if (down >= 0 && (System.nanoTime() >= releaseAt || !client.isWindowFocused() || client.currentScreen != null)) release(client);
+        if (down >= 0 && (System.nanoTime() >= releaseAt || !client.isWindowActive() || client.gui.screen() != null)) release(client);
     }
 
     static void release(Minecraft client) {
@@ -62,7 +62,7 @@ final class UseClick {
         }
         // A real release in another window won't reach this one. Finish our own
         // pulse in that case, while leaving a release already seen by GLFW alone.
-        boolean released = physicalTakeover && GLFW.glfwGetMouseButton(client.getWindow().getHandle(), button) == GLFW.GLFW_RELEASE;
+        boolean released = physicalTakeover && GLFW.glfwGetMouseButton(client.getWindow().handle(), button) == GLFW.GLFW_RELEASE;
         down = -1;
         physicalTakeover = false;
         if (!released) send(client, button, false);
@@ -73,11 +73,11 @@ final class UseClick {
     }
 
     private static void send(Minecraft client, int button, boolean press) {
-        long window = client.getWindow().getHandle();
+        long window = client.getWindow().handle();
         if (nativeRight(button)) {
             Windows.rightButton(client, window, press);
         } else {
-            ((MouseButtonAccessor)client.mouse).sprintbridge$mouseButton(window, new MouseButtonInfo(button, 0),
+            ((MouseButtonAccessor)client.mouseHandler).sprintbridge$mouseButton(window, new MouseButtonInfo(button, 0),
                     press ? GLFW.GLFW_PRESS : GLFW.GLFW_RELEASE);
         }
     }
@@ -92,7 +92,7 @@ final class UseClick {
 
         static void rightButton(Minecraft client, long window, boolean press) {
             var hwnd = new HWND(Pointer.createConstant(GLFWNativeWin32.glfwGetWin32Window(window)));
-            long position = (((long)client.mouse.getY() & 0xffffL) << 16) | ((long)client.mouse.getX() & 0xffffL);
+            long position = (((long)client.mouseHandler.getY() & 0xffffL) << 16) | ((long)client.mouseHandler.getX() & 0xffffL);
             // Deliver on the game thread through its own window. GLFW updates the button state
             // and invokes the currently installed callback, including event-based HUD listeners.
             User32.INSTANCE.SendMessage(hwnd, press ? WM_RBUTTONDOWN : WM_RBUTTONUP,

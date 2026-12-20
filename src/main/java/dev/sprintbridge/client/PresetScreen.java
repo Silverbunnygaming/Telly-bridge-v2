@@ -39,7 +39,7 @@ final class PresetScreen extends Screen {
             status = "";
             refresh();
         });
-        name = addDrawableChild(new EditBox(textRenderer, left, top + 70, 234, 20, Component.literal("Preset name")));
+        name = addRenderableWidget(new EditBox(textRenderer, left, top + 70, 234, 20, Component.literal("Preset name")));
         name.setMaxLength(40);
         name.setText(selection == null ? "" : selection);
         save = button(left, 97, 76, "Save new", () -> edit(false));
@@ -51,7 +51,7 @@ final class PresetScreen extends Screen {
     }
 
     private Button button(int x, int y, int w, String text, Runnable action) {
-        return addDrawableChild(Button.builder(Component.literal(text), b -> action.run()).dimensions(x, top + y, w, 20).build());
+        return addRenderableWidget(Button.builder(Component.literal(text), b -> action.run()).dimensions(x, top + y, w, 20).build());
     }
 
     private void refresh() {
@@ -80,14 +80,14 @@ final class PresetScreen extends Screen {
         refresh();
     }
 
-    @Override public void close() { client.setScreen(parent); }
+    @Override public void close() { minecraft.gui.setScreen(parent); }
 
-    @Override public void render(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
+    @Override public void extractRenderState(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
         MenuArt.rounded(ctx, mid - 128, top, 256, 177, 8, 0xffeeeeee);
         MenuArt.rounded(ctx, mid - 127, top + 1, 254, 175, 7, 0xff111214);
-        ctx.drawCenteredTextWithShadow(textRenderer, title, mid, top + 10, 0xffffffff);
+        ctx.centeredText(textRenderer, title, mid, top + 10, 0xffffffff);
         ctx.drawText(textRenderer, "Preset name", mid - 117, top + 56, 0xffeeeeee, false);
-        ctx.drawCenteredTextWithShadow(textRenderer, status, mid, top + 127, 0xffdddddd);
-        super.render(ctx, mx, my, delta);
+        ctx.centeredText(textRenderer, status, mid, top + 127, 0xffdddddd);
+        super.extractRenderState(ctx, mx, my, delta);
     }
 }

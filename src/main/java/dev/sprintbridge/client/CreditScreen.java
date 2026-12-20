@@ -27,28 +27,28 @@ public final class CreditScreen extends Screen {
     }
 
     public static void open(Minecraft client) {
-        if (client.world == null || client.player == null || client.currentScreen != null) return;
-        active = new CreditScreen(client.world);
-        client.setScreen(active);
+        if (client.level == null || client.player == null || client.gui.screen() != null) return;
+        active = new CreditScreen(client.level);
+        client.gui.setScreen(active);
     }
 
     public static void tick(Minecraft client) {
-        if (returningToTitle && client.world == null && !client.isIntegratedServerRunning()) {
+        if (returningToTitle && client.level == null && !client.hasSingleplayerServer()) {
             returningToTitle = false;
-            if (!(client.currentScreen instanceof TitleScreen)) client.setScreen(new TitleScreen());
+            if (!(client.gui.screen() instanceof TitleScreen)) client.gui.setScreen(new TitleScreen());
         }
         if (active == null) return;
-        if (client.world != active.world || client.currentScreen instanceof TitleScreen) {
+        if (client.level != active.level || client.gui.screen() instanceof TitleScreen) {
             active = null;
-        } else if (client.currentScreen == null && client.player != null) {
-            client.setScreen(active);
+        } else if (client.gui.screen() == null && client.player != null) {
+            client.gui.setScreen(active);
         }
     }
 
     @Override protected void init() {
         int buttonWidth = Math.min(width - 12, 300);
         int x = (width - buttonWidth) / 2;
-        returnButton = addDrawableChild(Button.builder(Component.literal("Return to title"), b -> {
+        returnButton = addRenderableWidget(Button.builder(Component.literal("Return to title"), b -> {
             if (returnAt == 0) returnAt = System.nanoTime() + RETURN_DELAY;
             updateCountdown();
         }).dimensions(x, height - 26, buttonWidth, 20).build());
@@ -72,10 +72,10 @@ public final class CreditScreen extends Screen {
             updateCountdown();
         } else {
             returnAt = 0;
-            client.getAbuseReportContext().tryShowDraftScreen(client, this, () -> {
+            minecraft.getAbuseReportContext().tryShowDraftScreen(minecraft, this, () -> {
                 active = null;
                 returningToTitle = true;
-                client.disconnect(ClientLevel.QUITTING_MULTIPLAYER_TEXT);
+                minecraft.disconnect(ClientLevel.QUITTING_MULTIPLAYER_TEXT);
             }, true);
         }
     }
@@ -100,7 +100,7 @@ public final class CreditScreen extends Screen {
         ctx.fill(0, 0, width, height, 0xff101318);
     }
 
-    @Override public void render(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
+    @Override public void extractRenderState(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         int usable = Math.max(2, height - 36);
         int mid = 4 + usable / 2;
         int cardWidth = Math.max(1, Math.min(Math.min(width - 16, 600), (usable / 2 - 8) * CreditPixels.WIDTH / CreditPixels.SECTION));
@@ -110,13 +110,13 @@ public final class CreditScreen extends Screen {
             CreditArtwork.draw(ctx, width / 2, y, cardWidth, CreditPixels.HEADING_HEIGHT, CreditPixels.SECTION);
             CreditArtwork.draw(ctx, width / 2, y + usable / 2, cardWidth, CreditPixels.HEADING_HEIGHT + CreditPixels.SECTION, CreditPixels.SECTION);
         } else {
-            ctx.drawCenteredTextWithShadow(textRenderer, "BY DANIELATIAS", width / 2, mid / 2 - 8, 0xffffffff);
-            ctx.drawCenteredTextWithShadow(textRenderer, "Credits unverified", width / 2, mid / 2 + 6, 0xffc7d3dc);
-            ctx.drawCenteredTextWithShadow(textRenderer, "POR DANIELATIAS", width / 2, mid + mid / 2 - 8, 0xffffffff);
-            ctx.drawCenteredTextWithShadow(textRenderer, "Créditos não verificados", width / 2, mid + mid / 2 + 6, 0xffc7d3dc);
+            ctx.centeredText(textRenderer, "BY DANIELATIAS", width / 2, mid / 2 - 8, 0xffffffff);
+            ctx.centeredText(textRenderer, "Credits unverified", width / 2, mid / 2 + 6, 0xffc7d3dc);
+            ctx.centeredText(textRenderer, "POR DANIELATIAS", width / 2, mid + mid / 2 - 8, 0xffffffff);
+            ctx.centeredText(textRenderer, "Créditos não verificados", width / 2, mid + mid / 2 + 6, 0xffc7d3dc);
         }
         int ruleWidth = Math.min(cardWidth / 3, 84);
         ctx.fill((width - ruleWidth) / 2, mid, (width + ruleWidth) / 2, mid + 1, 0xff61717c);
-        super.render(ctx, mouseX, mouseY, delta);
+        super.extractRenderState(ctx, mouseX, mouseY, delta);
     }
 }

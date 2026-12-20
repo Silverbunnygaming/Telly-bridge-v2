@@ -165,7 +165,7 @@ public final class SprintBridge implements ClientModInitializer {
         if (!FINISH.active()) return false;
         FINISH.sampleHold(clutchHH.isDown());
         if (!FINISH.active()) return false;
-        if (activeWorld(client) && FINISH.owns(client.player, client.world) && physicalForward(client.options.forwardKey)) return true;
+        if (activeWorld(client) && FINISH.owns(client.player, client.level) && physicalForward(client.options.keyUp)) return true;
         FINISH.reset();
         return false;
     }
@@ -174,14 +174,14 @@ public final class SprintBridge implements ClientModInitializer {
         boolean pressed = false;
         while (clutchHH != null && clutchHH.consumeClick()) pressed = true;
         if (!pressed && !FINISH.pending()) return false;
-        FINISH.key(client.player, client.world, pressed, clutchHH.isDown());
+        FINISH.key(client.player, client.level, pressed, clutchHH.isDown());
         // Never interrupt a live placement. Handoff at the same decision that
         // normally schedules the next rebound, before the next segment starts.
-        if (runner != null && (!client.player.isOnGround() || CYCLE.stage() != Stage.LANDING && CYCLE.stage() != Stage.STOPPED)) return false;
-        if (!FINISH.update(new FinishView(client), offsets, physicalForward(client.options.forwardKey), client.player.isOnGround(), client.player.isSprinting(),
+        if (runner != null && (!client.player.onGround() || CYCLE.stage() != Stage.LANDING && CYCLE.stage() != Stage.STOPPED)) return false;
+        if (!FINISH.update(new FinishView(client), offsets, physicalForward(client.options.keyUp), client.player.onGround(), client.player.isSprinting(),
                 client.player.getX(), client.player.getY(), client.player.getZ(), client.player.getEyeY(),
-                client.player.getVelocity().x, client.player.getVelocity().y, client.player.getVelocity().z,
-                runner == null ? client.player.getYaw() : forwardYaw, client.player.getYaw(), client.player.getPitch())) return false;
+                client.player.getDeltaMovement().x, client.player.getDeltaMovement().y, client.player.getDeltaMovement().z,
+                runner == null ? client.player.getYRot() : forwardYaw, client.player.getYRot(), client.player.getXRot())) return false;
         if (runner != null) clear();
         if (activate.isDown()) waitForRelease = true;
         return true;
@@ -199,11 +199,11 @@ public final class SprintBridge implements ClientModInitializer {
         tickSample += STEP;
         beforePhysics = true;
         advance(tickSample);
-        if (held() && flatJump && CYCLE.stage() == Stage.LANDING && runner.isOnGround() && overlapsFlatEnd()) {
+        if (held() && flatJump && CYCLE.stage() == Stage.LANDING && runner.onGround() && overlapsFlatEnd()) {
             // A last contact after the landing move can put the last block under the feet.
             // supportingBlockPos still identifies the previous block until the next move.
             confirmedLaunch = flat.block(flatBlocks);
-            CYCLE.tick(true, runner.getVelocity().y, false, true, false);
+            CYCLE.tick(true, runner.getDeltaMovement().y, false, true, false);
             startSegment();
         }
         beforePhysics = false;
@@ -217,11 +217,11 @@ public final class SprintBridge implements ClientModInitializer {
     public static void frameLook(Minecraft client) {
         UseClick.update(client);
         if (finishValid(client)) {
-            FINISH.render(client.getRenderTickCounter().getTickProgress(false));
+            FINISH.render(client.getDeltaTracker().getTickProgress(false));
             return;
         }
         if (!held()) return;
-        advance(tickSample + Math.min(STEP - 1, (int) (client.getRenderTickCounter().getTickProgress(false) * STEP)));
+        advance(tickSample + Math.min(STEP - 1, (int) (client.getDeltaTracker().getTickProgress(false) * STEP)));
     }
 
     private static void advance(long now) {
@@ -251,7 +251,7 @@ public final class SprintBridge implements ClientModInitializer {
                 applySample(client, press);
                 boolean due = inputReady && (flatLine == null
                         || flatLine.contactDue(placed.size() - (openingLedge == null ? 1 : 0), press));
-                KeyMapping use = client.options.useKey;
+                KeyMapping use = client.options.keyUse;
                 boolean delivered = !missThisSegment && UseClick.press(client);
                 boolean bound = delivered && use.consumeClick();
                 if (due) {
@@ -282,7 +282,7 @@ public final class SprintBridge implements ClientModInitializer {
         boolean joiningFlat = flatJump && facingBack && flatLine == null && flatTurnEnd > 0;
         if (sweep.active() || pitchArc.active() || joiningFlat) {
             float pitch = pitchArc.active() ? pitchArc.at(sample)
-                    : sweep.active() ? sweep.pitchAt(sample) : runner.getPitch();
+                    : sweep.active() ? sweep.pitchAt(sample) : runner.getXRot();
             if (joiningFlat) {
                 double ticks = (sample - flatTurnEnd) / (double)STEP;
                 if (ticks >= 0) {
@@ -294,7 +294,7 @@ public final class SprintBridge implements ClientModInitializer {
                     pitch += (float)(flatEntryRate * STEP * ticks * u*u*(3-2*u));
                 }
             }
-            float yaw = sweep.active() ? sweep.yawAt(sample) : runner.getYaw();
+            float yaw = sweep.active() ? sweep.yawAt(sample) : runner.getYRot();
             if (sweep.active() && releasedTurnout && releaseYawDelta != 0) {
                 double t = Math.min(1, Math.max(0, (sample - releaseBlendStart) / (2.0 * STEP)));
                 yaw += (float)(releaseYawDelta * t * t * (3 - 2 * t));
@@ -349,7 +349,7 @@ public final class SprintBridge implements ClientModInitializer {
 
     private static void useIfReady(Minecraft client) {
         if (!CYCLE.backward()) return;
-        if (client.player.isUsingItem() || client.getOverlay() != null) {
+        if (client.player.isUsingItem() || client.gui.overlay() != null) {
             noteOpeningIssue(client.player.isUsingItem() ? "Already using an item" : "Game overlay was open");
             return;
         }
@@ -372,8 +372,8 @@ public final class SprintBridge implements ClientModInitializer {
         }
         if (flatJump || missStart >= 0 || lastUseTick == clientTick) return;
         candidate = null;
-        if (!held() || !CYCLE.backward() || client.player.isUsingItem() || client.getOverlay() != null
-                || client.options.useKey.isDown()) return;
+        if (!held() || !CYCLE.backward() || client.player.isUsingItem() || client.gui.overlay() != null
+                || client.options.keyUse.isDown()) return;
         client.gameRenderer.updateCrosshairTarget(1);
         if (skippingCap() && placed.size() == 4 && !waitingForTurnout()) {
             // All load-bearing blocks are already present. Use the original
@@ -399,99 +399,99 @@ public final class SprintBridge implements ClientModInitializer {
 
     public static boolean keyState(KeyMapping key, boolean physical) {
         Minecraft client = Minecraft.getInstance();
-        if (client != null && FINISH.pending() && key == client.options.jumpKey) {
+        if (client != null && FINISH.pending() && key == client.options.keyJump) {
             // Manual Space is independent of the finish pulse, including handoff.
             if (physical) return true;
             if (FINISH.active()) return finishValid(client) && FINISH.jump();
         }
-        if (client != null && FINISH.active() && key == client.options.sprintKey && finishValid(client)) return true;
+        if (client != null && FINISH.active() && key == client.options.keySprint && finishValid(client)) return true;
         if (runner == null || client == null || client.options == null) return physical;
         var options = client.options;
-        if (key != options.forwardKey && key != options.backKey && key != options.leftKey
-                && key != options.rightKey && key != options.sprintKey && key != options.jumpKey) return physical;
+        if (key != options.keyUp && key != options.keyDown && key != options.keyLeft
+                && key != options.keyRight && key != options.keySprint && key != options.keyJump) return physical;
         if (readingForwardKey || !held()) return physical;
         boolean moving = CYCLE.moving();
         if (normalExitInputs && returning && classicTurnout && (moving || sweep.active())
                 && (releasedTurnout || (!activate.isDown() && !flats.isDown() && !queuedFlat))
-                && key != options.jumpKey && key != options.sprintKey) {
+                && key != options.keyJump && key != options.keySprint) {
             // Once the cycle stops, honor a player who releases W or changes direction.
-            if (!moving && !activate.isDown() && !physicalForward(options.forwardKey)) return physical;
+            if (!moving && !activate.isDown() && !physicalForward(options.keyUp)) return physical;
             return travelKey(key, forwardYaw);
         }
         if (!moving) return physical;
         Stage stage = CYCLE.stage();
         boolean legacyLanding = offsets.usesLegacyLanding(segmentGroup);
-        if (plannedSetup && stage == Stage.RUN_UP_FLIGHT && !runner.isOnGround()
-                && (key == options.forwardKey || key == options.backKey)) {
+        if (plannedSetup && stage == Stage.RUN_UP_FLIGHT && !runner.onGround()
+                && (key == options.keyUp || key == options.keyDown)) {
             if (setupTrimTick != clientTick) {
                 setupForwardInput = setupLedge.descendingInput(runner, flatLandingTarget());
                 setupTrimTick = clientTick;
             }
-            return key == options.forwardKey ? setupForwardInput > 0 : setupForwardInput < 0;
+            return key == options.keyUp ? setupForwardInput > 0 : setupForwardInput < 0;
         }
         if (stage == Stage.RUN_UP || stage == Stage.RUN_UP_TAKEOFF || stage == Stage.RUN_UP_FLIGHT
                 || (openingLedge != null && stage == Stage.BRIDGE_FLIGHT && turnAngle() < 22.5)) {
-            return (key == options.forwardKey && !(legacyLanding && flatCoast && stage == Stage.BRIDGE_FLIGHT)) || key == options.sprintKey || (key == options.jumpKey && CYCLE.jump());
+            return (key == options.keyUp && !(legacyLanding && flatCoast && stage == Stage.BRIDGE_FLIGHT)) || key == options.keySprint || (key == options.keyJump && CYCLE.jump());
         }
-        if (chainedRow != null && CYCLE.stage() == Stage.BRIDGE_FLIGHT && !runner.isOnGround() && turnAngle() < 15
-                && (key == options.leftKey || key == options.rightKey || key == options.forwardKey || key == options.backKey)) {
+        if (chainedRow != null && CYCLE.stage() == Stage.BRIDGE_FLIGHT && !runner.onGround() && turnAngle() < 15
+                && (key == options.keyLeft || key == options.keyRight || key == options.keyUp || key == options.keyDown)) {
             if (sprintStrafeTick != clientTick) {
                 sprintStrafeTick = clientTick;
                 sprintStrafeKey = chainedRow.sprintStrafe(runner, flatLandingTarget() + flatTargetCorrection);
             }
             if (sprintStrafeKey != 0) {
-                return key == options.forwardKey || key == (sprintStrafeKey < 0 ? options.leftKey : options.rightKey);
+                return key == options.keyUp || key == (sprintStrafeKey < 0 ? options.keyLeft : options.keyRight);
             }
         }
-        if (flatJump && offsets.hasLandingTarget(segmentGroup) && flat != null && !placed.isEmpty() && !runner.isOnGround()
+        if (flatJump && offsets.hasLandingTarget(segmentGroup) && flat != null && !placed.isEmpty() && !runner.onGround()
                 && (CYCLE.stage() == Stage.PLACING || CYCLE.stage() == Stage.LANDING)
-                && key != options.jumpKey && key != options.sprintKey && trimFlatLanding()) return false;
-        if (ordinarySpeed && !runner.isOnGround() && (landingCoastAt(tickSample) || needsFootingCoast())
-                && key != options.jumpKey && key != options.sprintKey) return false;
+                && key != options.keyJump && key != options.keySprint && trimFlatLanding()) return false;
+        if (ordinarySpeed && !runner.onGround() && (landingCoastAt(tickSample) || needsFootingCoast())
+                && key != options.keyJump && key != options.keySprint) return false;
         if (ordinarySpeed && tickSample == approachSideTick && !coastingSpeed() && !placingClassicDiagonal()) {
-            if (key == options.forwardKey || key == options.backKey) return false;
-            if (key == options.rightKey || key == options.leftKey)
-                return key == (returnSign > 0 ? options.rightKey : options.leftKey);
+            if (key == options.keyUp || key == options.keyDown) return false;
+            if (key == options.keyRight || key == options.keyLeft)
+                return key == (returnSign > 0 ? options.keyRight : options.keyLeft);
         }
         // As the camera leads off the last face, keep the travel direction by
         // choosing the nearest real WASD diagonal for this part of the turn.
-        if (((!returning && CYCLE.backward()) || (returning && lastUseTick == clientTick && !CYCLE.jump() && !runner.isOnGround()))
+        if (((!returning && CYCLE.backward()) || (returning && lastUseTick == clientTick && !CYCLE.jump() && !runner.onGround()))
                 && finalLeadStart >= 0 && sample >= finalLeadStart
                 && (fourBlockSpeed || skippingCap())) {
             float travel = speedYaw + 180 - (straightPlacement ? 0 : returnSign * 45);
-            if (key != options.jumpKey && key != options.sprintKey) return travelKey(key, travel);
+            if (key != options.keyJump && key != options.keySprint) return travelKey(key, travel);
         }
-        if (gainingWithDiagonal && returning && !runner.isOnGround() && !CYCLE.jump() && placed.size() == (skippingCap() ? 4 : 5)
-                && diagonalCloserToForward(turnAngle()) && (key == options.rightKey || key == options.leftKey)) {
-            return key == (returnSign > 0 ? options.rightKey : options.leftKey);
+        if (gainingWithDiagonal && returning && !runner.onGround() && !CYCLE.jump() && placed.size() == (skippingCap() ? 4 : 5)
+                && diagonalCloserToForward(turnAngle()) && (key == options.keyRight || key == options.keyLeft)) {
+            return key == (returnSign > 0 ? options.keyRight : options.keyLeft);
         }
         if (ordinarySpeed && ((tickSample == approachBackTick && !coastingSpeed() && !placingClassicDiagonal())
-                || returning && !runner.isOnGround() && !CYCLE.jump() && placed.size() == (skippingCap() ? 4 : 5))) {
-            if (key == options.backKey) return true;
-            if (key == options.forwardKey || key == options.leftKey || key == options.rightKey) return false;
+                || returning && !runner.onGround() && !CYCLE.jump() && placed.size() == (skippingCap() ? 4 : 5))) {
+            if (key == options.keyDown) return true;
+            if (key == options.keyUp || key == options.keyLeft || key == options.keyRight) return false;
         }
         if (placingClassicDiagonal()) {
-            if (key == options.forwardKey) return false;
-            if (key == options.backKey) return true;
-            if (key == options.leftKey || key == options.rightKey)
-                return !straightPlacement && key == (returnSign > 0 ? options.rightKey : options.leftKey);
+            if (key == options.keyUp) return false;
+            if (key == options.keyDown) return true;
+            if (key == options.keyLeft || key == options.keyRight)
+                return !straightPlacement && key == (returnSign > 0 ? options.keyRight : options.keyLeft);
         }
-        if (key == options.forwardKey) return forward();
-        if (key == options.backKey) return backwardKey();
-        if (key == options.jumpKey) return jumpKey();
-        if (key == options.sprintKey) return true;
-        if (steeringSideways()) return key == (steeringLeft ? options.leftKey : options.rightKey);
-        if (strafe() > 0) return key == (returnSign > 0 ? options.leftKey : options.rightKey);
+        if (key == options.keyUp) return forward();
+        if (key == options.keyDown) return backwardKey();
+        if (key == options.keyJump) return jumpKey();
+        if (key == options.keySprint) return true;
+        if (steeringSideways()) return key == (steeringLeft ? options.keyLeft : options.keyRight);
+        if (strafe() > 0) return key == (returnSign > 0 ? options.keyLeft : options.keyRight);
         return physical;
     }
 
     private static boolean travelKey(KeyMapping key, float travel) {
         var options = Minecraft.getInstance().options;
-        int sector = Math.round(Mth.wrapDegrees(travel - runner.getYaw()) / 45f);
-        if (key == options.forwardKey) return Math.abs(sector) <= 1;
-        if (key == options.backKey) return Math.abs(sector) >= 3;
-        if (key == options.leftKey) return sector <= -1 && sector >= -3;
-        return key == options.rightKey && sector >= 1 && sector <= 3;
+        int sector = Math.round(Mth.wrapDegrees(travel - runner.getYRot()) / 45f);
+        if (key == options.keyUp) return Math.abs(sector) <= 1;
+        if (key == options.keyDown) return Math.abs(sector) >= 3;
+        if (key == options.keyLeft) return sector <= -1 && sector >= -3;
+        return key == options.keyRight && sector >= 1 && sector <= 3;
     }
 
     private static boolean physicalForward(KeyMapping forward) {
@@ -525,7 +525,7 @@ public final class SprintBridge implements ClientModInitializer {
     }
 
     private static double turnAngle() {
-        return Math.abs(Mth.wrapDegrees(runner.getYaw() - forwardYaw));
+        return Math.abs(Mth.wrapDegrees(runner.getYRot() - forwardYaw));
     }
     private static boolean steering() {
         return takeoff != null && (sweep.active() || facingBack || returning);
@@ -537,7 +537,7 @@ public final class SprintBridge implements ClientModInitializer {
 
     private static boolean coastingSpeed() {
         return ordinarySpeed && CYCLE.backward()
-                && !runner.isOnGround() && coastAt(tickSample);
+                && !runner.onGround() && coastAt(tickSample);
     }
 
     private static boolean coastAt(long at) {
@@ -563,10 +563,10 @@ public final class SprintBridge implements ClientModInitializer {
         if (!Double.isFinite(target)) return false;
         int ticks = FlatBridge.ticksToFloor(runner, bridgeAim.ledge().getY() + 2);
         if (ticks < 1 || ticks > 4) return false;
-        Vec3 along = bridgeAim.outward().getDoubleVector();
-        double edge = runner.getEntityPos().subtract(Vec3.ofCenter(bridgeAim.ledge())).dotProduct(along)
+        Vec3 along = bridgeAim.outward().getUnitVec3();
+        double edge = runner.position().subtract(Vec3.atCenterOf(bridgeAim.ledge())).dotProduct(along)
                 - BridgeAim.CLASSIC_FRONT_EDGE;
-        double speed = runner.getVelocity().dotProduct(along);
+        double speed = runner.getDeltaMovement().dotProduct(along);
         double yaw = Math.toRadians(speedYaw + 180 - (straightPlacement ? 0 : returnSign * 45) - forwardYaw);
         speed += .0196 * Math.cos(yaw);
         for (int i = 0; i < ticks; i++) {
@@ -585,8 +585,8 @@ public final class SprintBridge implements ClientModInitializer {
         return steering() ? turnKeys.back() : CYCLE.backward();
     }
     private static boolean steeringSideways() {
-        if (!runner.isOnGround() && !coastingSpeed() && approachSideSector(turnAngle(), tickSample) > 0) return true;
-        if (tightRebound && reboundDiagonal && returning && runner.isOnGround() && CYCLE.jump()) return true;
+        if (!runner.onGround() && !coastingSpeed() && approachSideSector(turnAngle(), tickSample) > 0) return true;
+        if (tightRebound && reboundDiagonal && returning && runner.onGround() && CYCLE.jump()) return true;
         return !coastingSpeed() && steering() && turnKeys.right();
     }
 
@@ -644,7 +644,7 @@ public final class SprintBridge implements ClientModInitializer {
             public void setDown(boolean pressed) {
                 if (pressed && !isDown()) {
                     Minecraft client = Minecraft.getInstance();
-                    if (client.player != null && client.currentScreen == null && client.isWindowFocused()) toggle.run();
+                    if (client.player != null && client.gui.screen() == null && client.isWindowActive()) toggle.run();
                 }
                 super.setDown(pressed);
             }
@@ -767,7 +767,7 @@ public final class SprintBridge implements ClientModInitializer {
     }
 
     public static boolean forward() {
-        if (ordinarySpeed && !runner.isOnGround() && approachSideSector(turnAngle(), tickSample) == 2) return false;
+        if (ordinarySpeed && !runner.onGround() && approachSideSector(turnAngle(), tickSample) == 2) return false;
         return !coastingSpeed() && !(flatJump && CYCLE.stage() == Stage.BRIDGE_FLIGHT && flatCoast)
                 && (steering() ? turnKeys.forward() : !CYCLE.backward());
     }
@@ -777,16 +777,16 @@ public final class SprintBridge implements ClientModInitializer {
     }
 
     private static boolean activeWorld(Minecraft client) {
-        return activate != null && ServerJoinGuard.allowed(client) && client.isWindowFocused()
-                && client.currentScreen == null && !client.isPaused()
-                && client.player != null && client.world != null && client.player.isAlive()
+        return activate != null && ServerJoinGuard.allowed(client) && client.isWindowActive()
+                && client.gui.screen() == null && !client.isPaused()
+                && client.player != null && client.level != null && client.player.isAlive()
                 && client.getCameraEntity() == client.player && !client.player.isSpectator()
-                && !client.player.hasVehicle() && !client.player.getAbilities().flying;
+                && !client.player.isPassenger() && !client.player.getAbilities().flying;
     }
 
     public static boolean held() {
         Minecraft client = Minecraft.getInstance();
-        return runner != null && runner == client.player && world == client.world && activeWorld(client);
+        return runner != null && runner == client.player && world == client.level && activeWorld(client);
     }
 
     private static void clear() {
@@ -845,8 +845,8 @@ public final class SprintBridge implements ClientModInitializer {
 
     private static void beforePick(Minecraft client) {
         while (openSettings != null && openSettings.consumeClick()) {
-            if (client.player != null && client.isWindowFocused() && client.currentScreen == null && client.getOverlay() == null) {
-                client.setScreen(new SpeedTellyScreen(null));
+            if (client.player != null && client.isWindowActive() && client.gui.screen() == null && client.gui.overlay() == null) {
+                client.gui.setScreen(new SpeedTellyScreen(null));
             }
         }
         if (toggleDirection != null) while (toggleDirection.consumeClick()) { }
@@ -870,7 +870,7 @@ public final class SprintBridge implements ClientModInitializer {
             if (runner != null) clear();
             return;
         }
-        if (runner != null && (runner != client.player || world != client.world)) clear();
+        if (runner != null && (runner != client.player || world != client.level)) clear();
         if (finishInput(client)) return;
         if (missStart >= 0) {
             tryLateClick(client);
@@ -879,50 +879,50 @@ public final class SprintBridge implements ClientModInitializer {
         boolean mainHeld = activate.isDown();
         boolean flatHeld = flats.isDown();
         if (runner == null) {
-            if (!mainHeld || waitForRelease || !client.player.isOnGround()) return;
+            if (!mainHeld || waitForRelease || !client.player.onGround()) return;
             requestFive = offsets.fiveFlat && fourBlockKeyDown;
             if (requestFive) segmentGroup = Group.FIVE;
             lastOpenerResult = null;
             if (changeBlocks) blockStacks.update(client.player.getInventory(), clientTick);
-            float initialYaw = client.player.getYaw();
-            Direction lane = client.player.getHorizontalFacing();
+            float initialYaw = client.player.getYRot();
+            Direction lane = client.player.getDirection();
             float laneYaw = near(initialYaw, lane.getPositiveHorizontalDegrees());
             float laneAngle = Math.abs(laneYaw - initialYaw);
             // A diagonal sightline can leave a narrow runway or reach a different
             // row on a wide platform. Follow the starting row when it extends forward.
-            var upcoming = OpeningLedge.upcoming(client.world, client.player, laneYaw);
+            var upcoming = OpeningLedge.upcoming(client.level, client.player, laneYaw);
             boolean align = laneAngle <= 22.5f || (laneAngle < 45 && upcoming != null && upcoming.outward() == lane
-                    && Vec3.ofCenter(upcoming.ledge()).subtract(client.player.getEntityPos()).dotProduct(lane.getDoubleVector()) > .5);
-            if (!align) upcoming = OpeningLedge.upcoming(client.world, client.player, initialYaw);
+                    && Vec3.ofCenter(upcoming.ledge()).subtract(client.player.position()).dotProduct(lane.getUnitVec3()) > .5);
+            if (!align) upcoming = OpeningLedge.upcoming(client.level, client.player, initialYaw);
             boolean followLane = align && upcoming != null && upcoming.outward() == lane;
             float approachYaw = followLane ? upcoming.approachYaw(client.player, laneYaw) : initialYaw;
-            if (upcoming != null && !upcoming.canApproach(client.world, client.player, approachYaw)) {
+            if (upcoming != null && !upcoming.canApproach(client.level, client.player, approachYaw)) {
                 logOpeningStop(client, "No placeable face from the runway");
                 waitForRelease = true;
                 return;
             }
             runner = client.player;
-            world = client.world;
+            world = client.level;
             openingRunwayEnd = followLane ? upcoming : null;
             setupLedge = upcoming;
             plannedSetup = upcoming != null && client.player.getY() >= upcoming.ledge().getY() + 2;
             // A moving player has already supplied the run-up tick. Test the slab
             // lip now, before committing another full ground stride past the setup.
-            if (plannedSetup && runner.isSprinting() && runner.getVelocity().dotProduct(upcoming.outward().getDoubleVector()) > .12) {
+            if (plannedSetup && runner.isSprinting() && runner.getDeltaMovement().dotProduct(upcoming.outward().getDoubleVector()) > .12) {
                 CYCLE.tick(true, 0, false, false, false);
             }
             forwardYaw = followLane ? laneYaw : initialYaw;
             double variation = offset(START_VAR);
-            float startPitch = runner.getPitch() + (float)offset(START_PITCH);
+            float startPitch = runner.getXRot() + (float)offset(START_PITCH);
             approachYaw += (float)offset(START_YAW);
             if (variation != 0) {
                 approachYaw += (float)(variation * ThreadLocalRandom.current().nextDouble(-1, 1));
                 startPitch += (float)(variation * ThreadLocalRandom.current().nextDouble(-1, 1));
             }
             int approachTicks = followLane && laneAngle > 15 ? 3 : 5;
-            sweep.begin(sample, STEP * approachTicks, runner.getYaw(), runner.getPitch(), approachYaw, startPitch);
+            sweep.begin(sample, STEP * approachTicks, runner.getYRot(), runner.getXRot(), approachYaw, startPitch);
             sweep.useEvenSpeed(.45);
-            if (upcoming != null && runner.supportingBlockPos.filter(upcoming.ledge()::equals).isPresent()
+            if (upcoming != null && runner.mainSupportingBlockPos.filter(upcoming.ledge()::equals).isPresent()
                     && OpeningLedge.partial(world, runner, upcoming.ledge())) {
                 CYCLE.approachLedge();
             }
@@ -951,25 +951,25 @@ public final class SprintBridge implements ClientModInitializer {
             return;
         }
         // Spend any extra runway before the setup jump, so the 4BF can jump on touchdown.
-        if (opener && CYCLE.stage() == Stage.RUN_UP && runner.isOnGround()) {
-            float approach = sweep.active() ? sweep.yaw(1) : runner.getYaw();
+        if (opener && CYCLE.stage() == Stage.RUN_UP && runner.onGround()) {
+            float approach = sweep.active() ? sweep.yaw(1) : runner.getYRot();
             if (setupLedge == null) setupLedge = OpeningLedge.upcoming(world, runner, approach);
             if (setupLedge == null) return;
             if (!setupLedge.shouldJumpNow(world, runner, approach)) return;
         }
         // Start the opener close enough to reach the outer face of the fourth block.
-        if (opener && CYCLE.stage() == Stage.RUN_UP_FLIGHT && runner.isOnGround()) {
-            BlockPos footing = OpeningLedge.launchBase(world, runner.supportingBlockPos.orElseGet(runner::getSteppingPos));
+        if (opener && CYCLE.stage() == Stage.RUN_UP_FLIGHT && runner.onGround()) {
+            BlockPos footing = OpeningLedge.launchBase(world, runner.mainSupportingBlockPos.orElseGet(runner::getSteppingPos));
             boolean halfStep = runner.getY() < footing.getY() + 0.99;
             // A normal flat needs the runway approach to carry through to its lip.
             double probe = -runner.getWidth() * .49;
             if (OpeningLedge.partial(world, runner, footing)) probe = halfStep ? -0.01 : 0.18;
-            Vec3 ahead = runner.getRotationVector(0, runner.getYaw()).multiply(probe);
+            Vec3 ahead = runner.getRotationVector(0, runner.getYRot()).multiply(probe);
             var surface = new OpeningLedge.Surface(footing, runner.getY());
             if ((setupLedge == null || !setupLedge.readyOnLanding(world, runner, footing))
-                    && OpeningLedge.runwayContinues(world, runner, surface, runner.getEntityPos().add(ahead), forwardYaw)) return;
+                    && OpeningLedge.runwayContinues(world, runner, surface, runner.position().add(ahead), forwardYaw)) return;
             openingLedge = OpeningLedge.atTakeoff(footing, runner, openingRunwayEnd);
-            if (!openingLedge.canApproach(world, runner, runner.getYaw())) {
+            if (!openingLedge.canApproach(world, runner, runner.getYRot())) {
                 abandonOpeningLedge("No placeable face at takeoff");
                 return;
             }
@@ -986,38 +986,38 @@ public final class SprintBridge implements ClientModInitializer {
         lastFootZ = runner.getZ();
         footSampleTick = clientTick;
         Stage previous = CYCLE.stage();
-        boolean standingOnPlacement = runner.isOnGround()
-                && runner.supportingBlockPos.filter(SprintBridge::isLandingBlock).isPresent();
-        if (flatJump && runner.isOnGround() && previous == Stage.LANDING && overlapsFlatEnd()) {
+        boolean standingOnPlacement = runner.onGround()
+                && runner.mainSupportingBlockPos.filter(SprintBridge::isLandingBlock).isPresent();
+        if (flatJump && runner.onGround() && previous == Stage.LANDING && overlapsFlatEnd()) {
             standingOnPlacement = true;
             confirmedLaunch = flat.block(flatBlocks);
         }
         boolean classicLanding = ordinarySpeed && !flatSpeed && previous == Stage.LANDING;
-        if (classicLanding && runner.isOnGround() && placed.size() == speedBlockCount()) {
+        if (classicLanding && runner.onGround() && placed.size() == speedBlockCount()) {
             BlockPos end = fourBlockSpeed ? bridgeAim.fourBlockExtension().destination() : flatSpeed ? bridgeAim.flatSpeedFace(4).destination() : bridgeAim.speedFace(3).destination();
             // Y collision is resolved at the starting footprint of the landing move.
             // Trust this footprint only after vanilla observed a real touchdown on the placed block.
             boolean landedAtEdge = (offset(EDGE_TRAVEL) > 0) && measuredStep && placed.contains(end)
-                    && !world.isAir(end) && Math.abs(runner.getY() - end.getY() - 1) < .001
+                    && !world.isEmptyBlock(end) && Math.abs(runner.getY() - end.getY() - 1) < .001
                     && stepX * stepX + stepZ * stepZ < .64
-                    && runner.getBoundingBox().offset(-stepX, -.01, -stepZ).intersects(new AABB(end));
-            if (landedAtEdge || runner.getBoundingBox().offset(0, -0.01, 0).intersects(new AABB(end))) {
+                    && runner.getBoundingBox().move(-stepX, -.01, -stepZ).intersects(new AABB(end));
+            if (landedAtEdge || runner.getBoundingBox().move(0, -0.01, 0).intersects(new AABB(end))) {
                 standingOnPlacement = true;
                 confirmedLaunch = end;
             }
         }
         // From a low slab the new row is half a block higher. The feet can touch
         // block three one tick before its outer face comes into view for click four.
-        if (!standingOnPlacement && flatJump && flat != null && runner.isOnGround()
+        if (!standingOnPlacement && flatJump && flat != null && runner.onGround()
                 && (previous == Stage.PLACING || previous == Stage.LANDING)
-                && runner.supportingBlockPos.filter(flat.block(flatBlocks - 1)::equals).isPresent()) {
+                && runner.mainSupportingBlockPos.filter(flat.block(flatBlocks - 1)::equals).isPresent()) {
             if (placed.size() == flatBlocks - 1) aimNextBlock();
             return;
         }
         // A slightly slower sweep may put the feet on block two just before the
         // outer face opens. Use that face as soon as the live ray can reach it.
-        if (previous == Stage.PLACING && shapedSpeed && runner.isOnGround() && !standingOnPlacement
-                && runner.supportingBlockPos.filter(p->placed.contains(p) && p.getY()==takeoff.getY()+1).isPresent()) {
+        if (previous == Stage.PLACING && shapedSpeed && runner.onGround() && !standingOnPlacement
+                && runner.mainSupportingBlockPos.filter(p->placed.contains(p) && p.getY()==takeoff.getY()+1).isPresent()) {
             aimNextBlock();
             return;
         }
@@ -1030,7 +1030,7 @@ public final class SprintBridge implements ClientModInitializer {
             aimNextBlock();
             return;
         }
-        CYCLE.tick(runner.isOnGround(), runner.getVelocity().y, !flatJump && !shapedSpeed && landingSupportBelow(),
+        CYCLE.tick(runner.onGround(), runner.getDeltaMovement().y, !flatJump && !shapedSpeed && landingSupportBelow(),
                 standingOnPlacement, belowBridge);
         if (opener && CYCLE.jump()) openingFloor = runner.getY();
         if (previous == Stage.RUN_UP_TAKEOFF && CYCLE.stage() == Stage.RUN_UP_FLIGHT
@@ -1095,21 +1095,21 @@ public final class SprintBridge implements ClientModInitializer {
         if (flat == null || placed.size() != flatBlocks) return false;
         BlockPos end = flat.block(flatBlocks);
         if (!placed.contains(end)) return false;
-        AABB feet = runner.getBoundingBox().offset(0, -.01, 0);
+        AABB feet = runner.getBoundingBox().move(0, -.01, 0);
         if (feet.intersects(new AABB(end))) return true;
-        if (!offsets.enabled || world.isAir(end) || Math.abs(runner.getY() - end.getY() - 1) > .001) return false;
+        if (!offsets.enabled || world.isEmptyBlock(end) || Math.abs(runner.getY() - end.getY() - 1) > .001) return false;
         // Vanilla resolves vertical contact before the horizontal part of a landing step.
         double dx = runner.getX() - lastFootX, dz = runner.getZ() - lastFootZ;
         if (footSampleTick == clientTick) {
             dx = lastFlatStepX;
             dz = lastFlatStepZ;
         } else if (footSampleTick != clientTick - 1) return false;
-        return dx * dx + dz * dz < .64 && feet.offset(-dx, 0, -dz).intersects(new AABB(end));
+        return dx * dx + dz * dz < .64 && feet.move(-dx, 0, -dz).intersects(new AABB(end));
     }
 
     private static void beginOpeningLookDown() {
         var random = ThreadLocalRandom.current();
-        float from = runner.getPitch();
+        float from = runner.getXRot();
         double ahead = random.nextDouble(.32, .54) + offset(OPEN_GROUND);
         var sight = OpeningLedge.landingSight(world, runner, forwardYaw, ahead, openingFloor);
         long landing = sample + (long)sight.ticks() * STEP;
@@ -1129,7 +1129,7 @@ public final class SprintBridge implements ClientModInitializer {
         if (followsOpener) {
             openingLedge = null;
         }
-        takeoff = confirmedLaunch != null ? confirmedLaunch : runner.supportingBlockPos.orElseGet(runner::getSteppingPos);
+        takeoff = confirmedLaunch != null ? confirmedLaunch : runner.mainSupportingBlockPos.orElseGet(runner::getSteppingPos);
         confirmedLaunch = null;
         classicPitch = Float.NaN;
         speedCoastUntil = classicBrakeUntil = 0;
@@ -1142,7 +1142,7 @@ public final class SprintBridge implements ClientModInitializer {
         sideAirEnd = approachSideTick = approachBackTick = -1;
         flatJump = opener || flats.isDown() || queuedFlat;
         lastLandingEdge = !opener && bridgeAim != null && placed.contains(takeoff)
-                ? runner.getEntityPos().subtract(Vec3.ofCenter(takeoff)).dotProduct(bridgeAim.outward().getDoubleVector()) - .5
+                ? runner.position().subtract(Vec3.atCenterOf(takeoff)).dotProduct(bridgeAim.outward().getUnitVec3()) - .5
                 : Double.NaN;
         double recoveryTarget = offsets.hasLandingTarget(Group.BUILDUP)
                 ? offsets.level(Group.BUILDUP, EDGE_TRAVEL) / 1000.0 : .27;
@@ -1174,8 +1174,8 @@ public final class SprintBridge implements ClientModInitializer {
                 ? new FlatBridge(new BridgeAim(takeoff, bridgeAim.outward(), bridgeAim.back())) : null;
         if (consecutiveFlat && flat != null && bridgeAim != null && offsets.hasLandingTarget(segmentGroup) && placed.size() == flatBlocks) {
             BridgeAim previous = bridgeAim;
-            double lastLanding = runner.getEntityPos().subtract(Vec3.ofCenter(flat.block(flatBlocks)))
-                    .dotProduct(previous.outward().getDoubleVector()) - .5;
+            double lastLanding = runner.position().subtract(Vec3.atCenterOf(flat.block(flatBlocks)))
+                    .dotProduct(previous.outward().getUnitVec3()) - .5;
             double difference = flatLandingTarget() - lastLanding;
             flatTargetCorrection = Math.max(-.014, Math.min(.014, flatTargetCorrection + .35 * difference));
         } else {
@@ -1217,7 +1217,7 @@ public final class SprintBridge implements ClientModInitializer {
                 headingBias - 9.8f, headingBias + 9.8f);
         flatEntryYaw = placementYaw - returnSign * (float) random.nextDouble(3.0, 7.5);
         if (flatJump) {
-            float from = near(forwardYaw, returning && sweep.active() ? sweep.yaw(1) : runner.getYaw());
+            float from = near(forwardYaw, returning && sweep.active() ? sweep.yaw(1) : runner.getYRot());
             float offset = (float) (opener ? random.nextDouble(2.5, 6.5) : 1.4 + 2.3 * strokeLean);
             float entry = placementYaw + returnSign * (offset + (float)(offset(FLAT_ENTRY) + offset(FLAT_YAW_SPREAD) * (strokeLean * 2 - 1)));
             flatEntryYaw = TurnPath.boundedHeading(from, entry);
@@ -1228,8 +1228,8 @@ public final class SprintBridge implements ClientModInitializer {
         earlyFlatContacts = false;
         if (flatJump && !opener) {
             Vec3 outward = runner.getRotationVector(0, forwardYaw);
-            double advance = runner.getEntityPos().subtract(Vec3.ofCenter(takeoff)).dotProduct(outward);
-            double velocity = runner.getVelocity().dotProduct(outward);
+            double advance = runner.position().subtract(Vec3.atCenterOf(takeoff)).dotProduct(outward);
+            double velocity = runner.getDeltaMovement().dotProduct(outward);
             // The queued poll rounds a positive phase up to the next movement tick.
             // Reserve that tick before the sweep so a short rebound still gets four uses.
             boolean latePoll = queueNextTickSelected() && Math.round(STEP * offset(FLAT_CLICK)) > 0;
@@ -1263,7 +1263,7 @@ public final class SprintBridge implements ClientModInitializer {
         if (!ordinarySpeed || offset(EDGE_TRAVEL) == 0) landingCorrection = 0;
         if (ordinarySpeed && offset(EDGE_TRAVEL) > 0) {
             // Scale the requested reach with the actual takeoff position.
-            double along = runner.getEntityPos().subtract(Vec3.ofCenter(takeoff)).dotProduct(runner.getRotationVector(0, forwardYaw));
+            double along = runner.position().subtract(Vec3.atCenterOf(takeoff)).dotProduct(runner.getRotationVector(0, forwardYaw));
             double remaining = .5 + offsets.level(segmentGroup, EDGE_TRAVEL) / 1000.0 - along;
             if (previousWasFlat || Math.abs(remaining) > .08) {
                 landingCorrection = 0;
@@ -1277,8 +1277,8 @@ public final class SprintBridge implements ClientModInitializer {
         straightPlacement = false;
         if (ordinarySpeed) {
             Vec3 side = runner.getRotationVector(0, forwardYaw + 90);
-            double lane = runner.getEntityPos().subtract(Vec3.ofCenter(takeoff))
-                    .add(runner.getVelocity().multiply(4)).dotProduct(side) * returnSign;
+            double lane = runner.position().subtract(Vec3.atCenterOf(takeoff))
+                    .add(runner.getDeltaMovement().multiply(4)).dotProduct(side) * returnSign;
             // The extra diagonal on the last airborne step helps forward travel but
             // also moves the feet across the lane. Use it only with room on that side.
             gainingWithDiagonal &= lane > .20;
@@ -1303,14 +1303,14 @@ public final class SprintBridge implements ClientModInitializer {
         returnPeak += offset(flatJump ? FLAT_RETURN_PEAK : RETURN_PEAK);
         if (ordinarySpeed) {
             speedForwardEnd = near(placementYaw + returnSign * 180,
-                    returning && sweep.active() ? sweep.yaw(1) : runner.getYaw());
+                    returning && sweep.active() ? sweep.yaw(1) : runner.getYRot());
             firstFaceFraction = random.nextDouble();
             // Leave the next forward turnout room to correct lateral drift. A fixed
             // placement directly opposite the lane would clip every inward correction
             // on the same side of a long chain.
             Vec3 right = runner.getRotationVector(0, forwardYaw + 90);
-            double drift = runner.getEntityPos().subtract(Vec3.ofCenter(takeoff))
-                    .add(runner.getVelocity().multiply(4)).dotProduct(right);
+            double drift = runner.position().subtract(Vec3.atCenterOf(takeoff))
+                    .add(runner.getDeltaMovement().multiply(4)).dotProduct(right);
             // A fixed oblique ray must still land inside the far edge of the same
             // face when the eye reaches the first Classic contact.
             double lateralRoom = Math.max(0, 0.5 + drift * returnSign - 0.075);
@@ -1370,7 +1370,7 @@ public final class SprintBridge implements ClientModInitializer {
             int first = segmentGroup == Group.FIVE || earlyFlatContacts || openingLedge != null && OpeningLedge.partial(world, runner, takeoff) ? 5 : 4;
             until = FlatBridge.ticksToFloor(runner, takeoff.getY() + 1) - first;
         } else {
-            double vy = runner.getVelocity().y;
+            double vy = runner.getDeltaMovement().y;
             until = 0;
             while (vy > 0.10) { until++; vy = (vy - 0.08) * 0.98; }
         }
@@ -1413,7 +1413,7 @@ public final class SprintBridge implements ClientModInitializer {
                     : (back.z < 0 ? Direction.SOUTH : Direction.NORTH);
             BridgeAim approach = new BridgeAim(takeoff, side, back);
             Vec3 eye = predictedAirEye(back, until);
-            float preferredPitch = flatJump ? pitch : runner.getPitch();
+            float preferredPitch = flatJump ? pitch : runner.getXRot();
             float firstPitch = approach.pitch(world, runner, eye, approach.flatFace(0),
                     runner.getRotationVector(0, yaw), faceHeights[0], preferredPitch);
             if (Float.isFinite(firstPitch)) pitch = firstPitch;
@@ -1421,21 +1421,21 @@ public final class SprintBridge implements ClientModInitializer {
         if (opening) {
             // Predict the eye at the end of the approach turn, then sight above
             // the actual slab, stair tread or full-block face the opener can use.
-            Vec3 eye = runner.getEyePos(), velocity = runner.getVelocity();
+            Vec3 eye = runner.getEyePosition(), velocity = runner.getDeltaMovement();
             for (int tick = 0; tick < Math.round((raisedAt - sample) / (float) STEP); tick++) {
                 eye = eye.add(velocity);
                 velocity = new Vec3(velocity.x, (velocity.y - 0.08) * 0.98, velocity.z);
             }
             var aim = openingLedge.find(world, runner, eye, flatEntryYaw, false, faceHeights[0]);
             if (aim != null) {
-                var ray = runner.getRotationVector(aim.pitch(), aim.yaw()).multiply(runner.getBlockInteractionRange());
-                var face = world.raycast(new ClipContext(eye, eye.add(ray),
-                        ClipContext.ShapeType.OUTLINE, ClipContext.FluidHandling.NONE, runner));
+                var ray = runner.getRotationVector(aim.pitch(), aim.yaw()).multiply(runner.blockInteractionRange());
+                var face = world.clip(new ClipContext(eye, eye.add(ray),
+                        ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, runner));
                 highPoint = face.getPos().add(0, openingLift, 0);
                 Vec3 above = highPoint.subtract(eye);
                 yaw = aim.yaw();
-                pitch = (float) Math.toDegrees(Math.atan2(-above.y, above.horizontalLength()));
-                double topPitch = Math.toDegrees(Math.atan2(-(above.y + 1.75 - openingLift), above.horizontalLength()));
+                pitch = (float) Math.toDegrees(Math.atan2(-above.y, above.horizontalDistance()));
+                double topPitch = Math.toDegrees(Math.atan2(-(above.y + 1.75 - openingLift), above.horizontalDistance()));
                 openingCornerRadius = Math.min(2.3 + 2 * faceHeights[1] + offset(OPEN_CORNER), Math.max(0, pitch - topPitch));
             }
         }
@@ -1445,7 +1445,7 @@ public final class SprintBridge implements ClientModInitializer {
             flatTurnPitch = pitch;
         }
         float end = directedYaw(yaw, -returnSign);
-        sweep.begin(start, duration, runner.getYaw(), runner.getPitch(),
+        sweep.begin(start, duration, runner.getYRot(), runner.getXRot(),
                 end, pitch, 0, placementPeak, 0);
         if (openingFlatChain && !opening) {
             // A repeated flat has its own takeoff face and a shorter return.
@@ -1454,10 +1454,10 @@ public final class SprintBridge implements ClientModInitializer {
             Vec3 back = runner.getRotationVector(0, placementYaw);
             Vec3 eye = predictedAirEye(back, Math.max(1, (int)Math.round(duration * crest / STEP)));
             Direction out = Direction.fromHorizontalDegrees(forwardYaw);
-            Vec3 target = Vec3.ofCenter(takeoff).add(out.getDoubleVector().multiply(.5))
+            Vec3 target = Vec3.atCenterOf(takeoff).add(out.getUnitVec3().multiply(.5))
                     .add(0, openingLift + faceHeights[0] - .5, 0);
             Vec3 sight = target.subtract(eye);
-            float raisedPitch = (float)Math.toDegrees(Math.atan2(-sight.y, sight.horizontalLength()));
+            float raisedPitch = (float)Math.toDegrees(Math.atan2(-sight.y, sight.horizontalDistance()));
             sweep.passThroughPitch(crest, raisedPitch);
         }
         if (opening) sweep.useSweepSpeed(placementPeak + .23);
@@ -1472,12 +1472,12 @@ public final class SprintBridge implements ClientModInitializer {
         // The first face is farthest away. At a lateral runway start, keep the entire
         // stroke inside the lane instead of steering back to individual blocks.
         Vec3 side = runner.getRotationVector(0, placementYaw + 90);
-        double lateral = runner.getEntityPos().subtract(Vec3.ofCenter(openingLedge.ledge())).dotProduct(side);
-        double lateralSpeed = runner.getVelocity().dotProduct(side);
+        double lateral = runner.position().subtract(Vec3.atCenterOf(openingLedge.ledge())).dotProduct(side);
+        double lateralSpeed = runner.getDeltaMovement().dotProduct(side);
         // At takeoff the sprint impulse still lies ahead. Account for its
         // sideways travel before choosing the fixed entry arc from an angled runway.
-        double offset = runner.isOnGround()
-                ? lateral + 4.5 * (lateralSpeed + .3274 * runner.getRotationVector(0, runner.getYaw()).dotProduct(side))
+        double offset = runner.onGround()
+                ? lateral + 4.5 * (lateralSpeed + .3274 * runner.getRotationVector(0, runner.getYRot()).dotProduct(side))
                 : lateral + 3 * lateralSpeed;
         double left = Math.toDegrees(Math.atan2(-.46 - offset, 3.4));
         double right = Math.toDegrees(Math.atan2(.46 - offset, 3.4));
@@ -1492,9 +1492,9 @@ public final class SprintBridge implements ClientModInitializer {
         // Plan the first contact and the stroke against the same descent.
         clicks.start(move + Math.round(STEP * offset(FLAT_CLICK)), 1);
         float destination = openingHeading(placementYaw + sideBias);
-        float end = near(runner.getYaw(), destination);
+        float end = near(runner.getYRot(), destination);
         if (segmentGroup == Group.FIVE) {
-            if (world.isAir(flat.block(5)) && (runner.getAbilities().creativeMode || runner.getMainHandStack().getCount() >= 5)) {
+            if (world.isEmptyBlock(flat.block(5)) && (runner.getAbilities().instabuild || runner.getMainHandItem().getCount() >= 5)) {
                 flatLine = FlatStrokePlanner.plan(runner, bridgeAim, sample, move, end, rowBow, 0, clicks, false, 5, false);
                 if (flatLine != null) flatBlocks = 5;
             }
@@ -1513,16 +1513,16 @@ public final class SprintBridge implements ClientModInitializer {
         if (flatLine == null || flatTurnEnd == 0) return;
         double elapsed = Math.max(0, (sample - flatTurnEnd) / (double)STEP);
         double decay = 1 + elapsed * .5;
-        flatEntry = flatLine.entry(sample, runner.getPitch(), flatEntryRate / (decay * decay),
+        flatEntry = flatLine.entry(sample, runner.getXRot(), flatEntryRate / (decay * decay),
                 clicks.nextContact(), queueNextTickSelected());
         flatTurnEnd = 0;
     }
 
     private static void planChainedStroke(long start) {
-        float yaw = runner.getYaw();
+        float yaw = runner.getYRot();
         Vec3 side = runner.getRotationVector(0, forwardYaw + 90);
-        double lastSide = returnSign * runner.getEntityPos().subtract(Vec3.ofCenter(takeoff))
-                .add(runner.getVelocity().multiply(3)).dotProduct(side);
+        double lastSide = returnSign * runner.position().subtract(Vec3.atCenterOf(takeoff))
+                .add(runner.getDeltaMovement().multiply(3)).dotProduct(side);
         // The fourth face is close to the eye horizontally. When the feet overhang
         // the side, the same continuous stroke needs to look farther into the row.
         double inward = Math.toDegrees(Math.atan2(lastSide - .42, .55));
@@ -1555,9 +1555,9 @@ public final class SprintBridge implements ClientModInitializer {
             releaseYawDelta = near(end, heading) - end;
             releaseBlendStart = sample;
         } else {
-            float current = runner.getYaw(), target = near(current, heading);
+            float current = runner.getYRot(), target = near(current, heading);
             if (Math.abs(target - current) > .01f) {
-                sweep.begin(sample, 2 * STEP, current, runner.getPitch(), target, runner.getPitch());
+                sweep.begin(sample, 2 * STEP, current, runner.getXRot(), target, runner.getXRot());
             }
         }
     }
@@ -1566,10 +1566,10 @@ public final class SprintBridge implements ClientModInitializer {
         if (returning) return;
         normalExitInputs = ordinarySpeed && !fourBlockSpeed && !recoveringFromFour && !skippingCap() && missStart < 0;
         boolean platformFinish = false;
-        if (normalExitInputs && CYCLE.stage() == Stage.STOPPED && runner.isOnGround() && bridgeAim != null) {
+        if (normalExitInputs && CYCLE.stage() == Stage.STOPPED && runner.onGround() && bridgeAim != null) {
             BlockPos end = bridgeAim.speedFace(3).destination();
             BlockPos next = end.offset(bridgeAim.outward());
-            platformFinish = runner.supportingBlockPos.filter(p -> !placed.contains(p)
+            platformFinish = runner.mainSupportingBlockPos.filter(p -> !placed.contains(p)
                     && (p.equals(end) || p.equals(next) || p.equals(next.offset(bridgeAim.outward())))).isPresent();
         }
         classicTurnout = ordinarySpeed && (placed.size() == speedBlockCount() || platformFinish) && missStart < 0;
@@ -1590,8 +1590,8 @@ public final class SprintBridge implements ClientModInitializer {
             forwardYaw = near(forwardYaw, openingLedge.outward().getPositiveHorizontalDegrees());
         }
         Vec3 right = runner.getRotationVector(0, forwardYaw + 90);
-        double lanePosition = runner.getEntityPos().subtract(Vec3.ofCenter(takeoff)).dotProduct(right)
-                + 4 * runner.getVelocity().dotProduct(right);
+        double lanePosition = runner.position().subtract(Vec3.atCenterOf(takeoff)).dotProduct(right)
+                + 4 * runner.getDeltaMovement().dotProduct(right);
         boolean classicSelected = !flats.isDown() && !queuedFlat;
         boolean nextIsSpeed = classicSelected && activate.isDown();
         // Releasing mid-Classic still finishes this turn. Use the same lane and
@@ -1606,13 +1606,13 @@ public final class SprintBridge implements ClientModInitializer {
                 && (ordinarySpeed || flatJump && placed.size() == flatBlocks);
         double laneTarget = 0;
         if (offsetLane && targetFace != null) {
-            Vec3 toBlock = Vec3.ofCenter(targetFace.anchor()).subtract(runner.getEyePos());
+            Vec3 toBlock = Vec3.atCenterOf(targetFace.anchor()).subtract(runner.getEyePosition());
             Vec3 viewRight = new Vec3(-toBlock.z, 0, toBlock.x).normalize();
             // Opposite the turnout as seen from the player looking at this block.
             // Project onto the row so the side preference adds no forward displacement.
             double distance = flatJump ? .15 + .026 * (strokeLean - .5)
                     : (.235 + .026 * (strokeLean - .5)) * placementStrength();
-            laneTarget = -returnSign * (distance + offset(flatJump ? FLAT_LANE : LANE)) * viewRight.dotProduct(right);
+            laneTarget = -returnSign * (distance + offset(flatJump ? FLAT_LANE : LANE)) * viewRight.dot(right);
         }
         double drift = lanePosition - laneTarget;
         float correction = (float) -Math.toDegrees(Math.atan2(drift, offsetLane && flatJump ? 1.8 : 2.8));
@@ -1644,7 +1644,7 @@ public final class SprintBridge implements ClientModInitializer {
             double targetSide = nextCentered ? 0 : .22 + .045 * (strokeLean - .5) + offset(FLAT_LANE);
             correction = (float)Math.clamp(Math.toDegrees(Math.atan2(returnSign * targetSide - lanePosition, 2.7)), -12, 12);
         }
-        float current = runner.getYaw();
+        float current = runner.getYRot();
         float travel = Math.min(returnSign * (directedYaw(forwardYaw + correction, returnSign) - current), 189.9f);
         float end = current + returnSign * (travel + (flatJump ? (float)offset(FLAT_TURNOUT) : 0));
         if (ordinarySpeed || flatJump) {
@@ -1670,9 +1670,9 @@ public final class SprintBridge implements ClientModInitializer {
             end -= returnSign * Math.max(0, returnSign * (end - forward) - laneLimit);
         }
         // The next movement sample is the sprint-jump deadline on a grounded rebound.
-        int movesToSupport = runner.isOnGround() ? 1 : FlatBridge.ticksToFloor(runner, takeoff.getY() + (flatJump ? 1 : 2));
+        int movesToSupport = runner.onGround() ? 1 : FlatBridge.ticksToFloor(runner, takeoff.getY() + (flatJump ? 1 : 2));
         long deadline = tickSample + (long)(movesToSupport + (beforePhysics ? 0 : 1)) * STEP;
-        if (flatJump && runner.isOnGround()) deadline = beforePhysics ? tickSample + 1 : tickSample + STEP;
+        if (flatJump && runner.onGround()) deadline = beforePhysics ? tickSample + 1 : tickSample + STEP;
         if (CYCLE.jump() || finishOnThisTick && !lateGroundClick()) {
             deadline = tickSample + STEP;
         }
@@ -1687,12 +1687,12 @@ public final class SprintBridge implements ClientModInitializer {
         if (tightRebound) {
             duration = 2 * STEP;
             Vec3 along = runner.getRotationVector(0, forwardYaw);
-            Vec3 position = runner.getEntityPos().subtract(Vec3.ofCenter(fourBlockSpeed ? bridgeAim.fourBlockExtension().destination() : bridgeAim.speedFace(3).destination()));
-            double z = position.dotProduct(along), x = returnSign * position.dotProduct(right);
-            double vz = runner.getVelocity().dotProduct(along), vx = returnSign * runner.getVelocity().dotProduct(right);
+            Vec3 position = runner.position().subtract(Vec3.atCenterOf(fourBlockSpeed ? bridgeAim.fourBlockExtension().destination() : bridgeAim.speedFace(3).destination()));
+            double z = position.dot(along), x = returnSign * position.dot(right);
+            double vz = runner.getDeltaMovement().dotProduct(along), vx = returnSign * runner.getDeltaMovement().dotProduct(right);
             float forward = near(end, forwardYaw);
             double relativeYaw = returnSign * (current - forward);
-            if (!runner.isOnGround()) {
+            if (!runner.onGround()) {
                 // The fifth click usually precedes touchdown by one movement sample.
                 double direction = Math.toRadians(relativeYaw + 180
                         - (gainingWithDiagonal && diagonalCloserToForward(Math.abs(relativeYaw)) ? 45 : 0));
@@ -1768,13 +1768,13 @@ public final class SprintBridge implements ClientModInitializer {
             releasedTurnout = true;
         }
         beginTurnKeys(false);
-        float endPitch = flatJump && !nextIsSpeed ? forwardPitch : runner.getPitch();
+        float endPitch = flatJump && !nextIsSpeed ? forwardPitch : runner.getXRot();
         if (ordinarySpeed) {
-            float sight = !fourBlockSpeed && !recoveringFromFour && !skippingCap() && Float.isFinite(classicPitch) ? Math.min(runner.getPitch(), classicPitch) : runner.getPitch();
+            float sight = !fourBlockSpeed && !recoveringFromFour && !skippingCap() && Float.isFinite(classicPitch) ? Math.min(runner.getXRot(), classicPitch) : runner.getXRot();
             endPitch = sight - (float)ThreadLocalRandom.current().nextDouble(.6, 2.6);
             endPitch += (float)offset(RETURN_PITCH);
             if (nextIsSpeed) {
-                pitchArc.lift(sample, sample + duration + STEP, runner.getPitch(), endPitch);
+                pitchArc.lift(sample, sample + duration + STEP, runner.getXRot(), endPitch);
             }
         }
         if (flatLine != null && (placed.size() == flatBlocks || missStart >= 0)) {
@@ -1788,12 +1788,12 @@ public final class SprintBridge implements ClientModInitializer {
             // A use contact can arrive between two movement ticks. Even on the ground,
             // the next movement must sample the new support before it schedules the jump.
             // Leave the last face with the stroke's existing velocity, including on chained flats.
-            sweep.beginOpeningReturn(start, duration, runner.getYaw(), runner.getPitch(), end, endPitch, flatLine, flatStrokeSample,
+            sweep.beginOpeningReturn(start, duration, runner.getYRot(), runner.getXRot(), end, endPitch, flatLine, flatStrokeSample,
                     returnPeak);
             sweep.setOpeningPitchArc(offset(FLAT_RETURN_BOW));
         } else {
             double initialSpeed = flatLine == null ? 0.006 : Math.max(0.001, returnSign * flatLine.yawSpeed(sample));
-            sweep.begin(sample, duration, runner.getYaw(), runner.getPitch(), end, endPitch,
+            sweep.begin(sample, duration, runner.getYRot(), runner.getXRot(), end, endPitch,
                     initialSpeed, returnPeak, returnPitchBow);
             if (tightRebound) {
                 double signedTravel = end - current;
@@ -1818,7 +1818,7 @@ public final class SprintBridge implements ClientModInitializer {
     private static boolean aimAtTakeoffFace() {
         flatCoast = false;
         // Pick the exposed face along the same leftward heading that movement and use will see.
-        Vec3 eye = runner.getEyePos();
+        Vec3 eye = runner.getEyePosition();
         double yaw = Math.toRadians(placementYaw);
         if (openingLedge != null) {
             bridgeAim = new BridgeAim(openingLedge.ledge(), openingLedge.outward(),
@@ -1845,7 +1845,7 @@ public final class SprintBridge implements ClientModInitializer {
             targetFace = bridgeAim.flatFace(0);
             return true;
         }
-        double reach = runner.getBlockInteractionRange();
+        double reach = runner.blockInteractionRange();
         // Find the takeoff face even if the player's feet overhang the side of the row.
         // The timing forecast and the actual click still use the real eye position.
         boolean alongZ = Math.abs(Math.cos(yaw)) > Math.abs(Math.sin(yaw));
@@ -1856,21 +1856,21 @@ public final class SprintBridge implements ClientModInitializer {
         if (ordinarySpeed || flatJump) {
             Vec3 outward = alongZ ? new Vec3(0, 0, -Math.signum(Math.cos(yaw)))
                     : new Vec3(Math.signum(Math.sin(yaw)), 0, 0);
-            double along = start.subtract(Vec3.ofCenter(takeoff)).dotProduct(outward);
+            double along = start.subtract(Vec3.atCenterOf(takeoff)).dotProduct(outward);
             if (along < .51) start = start.add(outward.multiply(.51 - along));
         }
         Vec3 end = start.add(-Math.sin(yaw) * reach, 0, Math.cos(yaw) * reach);
-        BlockHitResult face = world.raycast(new ClipContext(start, end,
-                ClipContext.ShapeType.OUTLINE, ClipContext.FluidHandling.NONE, runner));
+        BlockHitResult face = world.clip(new ClipContext(start, end,
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, runner));
         if (face.getType() != HitResult.Type.BLOCK || face.isInsideBlock()
-                || !face.getSide().getAxis().isHorizontal()
-                || (!flatJump && eye.squaredDistanceTo(face.getPos()) > reach * reach)) return false;
+                || !face.getDirection().getAxis().isHorizontal()
+                || (!flatJump && eye.squaredDistanceTo(face.getLocation()) > reach * reach)) return false;
         if (!flatJump) {
-            Direction side = face.getSide();
+            Direction side = face.getDirection();
             boolean xFace = side.getOffsetX() != 0;
             double along = xFace ? eye.z - takeoff.getZ() : eye.x - takeoff.getX();
             if (!ordinarySpeed && (along < 0.16 || along > 0.84)) {
-                Vec3 point = Vec3.ofCenter(face.getBlockPos()).add(side.getDoubleVector().multiply(0.5));
+                Vec3 point = Vec3.atCenterOf(face.getBlockPos()).add(side.getUnitVec3().multiply(0.5));
                 if (!flatSpeed) {
                     double lane = Mth.clamp(along,0.08,0.92)-0.5;
                     point = point.add(xFace ? 0 : lane,0,xFace ? lane : 0);
@@ -1880,7 +1880,7 @@ public final class SprintBridge implements ClientModInitializer {
             }
         }
         if (flatJump) {
-            bridgeAim = new BridgeAim(face.getBlockPos(), face.getSide(), new Vec3(-Math.sin(yaw), 0, Math.cos(yaw)));
+            bridgeAim = new BridgeAim(face.getBlockPos(), face.getDirection(), new Vec3(-Math.sin(yaw), 0, Math.cos(yaw)));
             flat = new FlatBridge(bridgeAim);
             int ticks = FlatBridge.ticksToFloor(runner, takeoff.getY() + 1);
             if (ticks > (earlyFlatContacts || !queueNextTickSelected() ? 5 : 4)) {
@@ -1889,20 +1889,20 @@ public final class SprintBridge implements ClientModInitializer {
             }
             return aimNextBlock();
         }
-        double horizontal = Math.hypot(face.getPos().x - eye.x, face.getPos().z - eye.z);
+        double horizontal = Math.hypot(face.getLocation().x - eye.x, face.getLocation().z - eye.z);
         // Start during the last few ticks of ascent. When a landing carries us past the
         // edge, start sooner if another forward tick would leave only a shallow angle.
-        Vec3 velocity = runner.getVelocity();
-        double nextRise = eye.y + velocity.y - face.getPos().y;
-        double nextRun = horizontal + velocity.horizontalLength();
+        Vec3 velocity = runner.getDeltaMovement();
+        double nextRise = eye.y + velocity.y - face.getLocation().y;
+        double nextRun = horizontal + velocity.horizontalDistance();
         if ((flatSpeed && !ordinarySpeed) && velocity.y > 0.10
                 && nextRise > nextRun * Math.tan(Math.toRadians(62))) return false;
-        if (!ordinarySpeed && horizontal < 0.3 && runner.getVelocity().y > 0) return false;
+        if (!ordinarySpeed && horizontal < 0.3 && runner.getDeltaMovement().y > 0) return false;
         Vec3 back = new Vec3(-Math.sin(yaw), 0, Math.cos(yaw));
         preview = new LandingPreview(world, runner, back, takeoff.getY(), false,
                 forwardYaw - placementYaw);
         shapedSpeed = true;
-        bridgeAim = new BridgeAim(takeoff, face.getSide(), back);
+        bridgeAim = new BridgeAim(takeoff, face.getDirection(), back);
         return aimNextBlock();
     }
 
@@ -1925,16 +1925,16 @@ public final class SprintBridge implements ClientModInitializer {
         if (!flatJump && !flatSpeed) {
             // Plan the steady sight and its last downward contact before the first press.
             if (placed.isEmpty() && !Float.isFinite(classicPitch)) {
-                if (ordinarySpeed && !classicAfterFlat && tightRebound && !runner.isOnGround()) {
+                if (ordinarySpeed && !classicAfterFlat && tightRebound && !runner.onGround()) {
                     if (reboundAirDiagonal) sideAirEnd = tickSample + STEP;
                     if (reboundAirSide) approachSideTick = tickSample + 2L * STEP;
                     if (reboundAirBack) approachBackTick = tickSample + 3L * STEP;
                 }
-                if (ordinarySpeed && classicAfterFlat && !runner.isOnGround()) {
+                if (ordinarySpeed && classicAfterFlat && !runner.onGround()) {
                     // Enter the diagonal lane on the first speed after a flat.
                     // These are airborne approach inputs; the flat has already ended.
                     Vec3 along = runner.getRotationVector(0, forwardYaw);
-                    if (runner.getEntityPos().subtract(Vec3.ofCenter(takeoff)).dotProduct(along) > 1.02 && offset(EDGE_TRAVEL) == 0)
+                    if (runner.position().subtract(Vec3.atCenterOf(takeoff)).dotProduct(along) > 1.02 && offset(EDGE_TRAVEL) == 0)
                         sideAirEnd = tickSample + STEP;
                 }
                 float preferredYaw = speedYaw;
@@ -1997,8 +1997,8 @@ public final class SprintBridge implements ClientModInitializer {
                 if (plan == null && ordinarySpeed) {
                     // Pick an in-lane heading before the first render sample of the turn.
                     Vec3 cross = runner.getRotationVector(0, placementYaw + 90);
-                    double lateral = runner.getEntityPos().subtract(Vec3.ofCenter(takeoff))
-                            .add(runner.getVelocity().multiply(5)).dotProduct(cross);
+                    double lateral = runner.position().subtract(Vec3.atCenterOf(takeoff))
+                            .add(runner.getDeltaMovement().multiply(5)).dotProduct(cross);
                     float laneYaw = ordinaryPlacementHeading(placementYaw - (float)Math.toDegrees(Math.atan2(lateral, 1.9)));
                     if (Math.abs(Mth.wrapDegrees(laneYaw - preferredYaw)) > .25) {
                         speedYaw = laneYaw;
@@ -2050,7 +2050,7 @@ public final class SprintBridge implements ClientModInitializer {
                     scheduleSpeedEntry(firstClickTicks, classicPitch);
                 } else {
                     beginTurnKeys(true);
-                    sweep.begin(sample, turnDuration, runner.getYaw(), runner.getPitch(),
+                    sweep.begin(sample, turnDuration, runner.getYRot(), runner.getXRot(),
                             directedYaw(speedYaw, -returnSign), classicPitch, 0, placementPeak, 0);
                     sweep.useEvenSpeed();
                     facingBack = true;
@@ -2083,7 +2083,7 @@ public final class SprintBridge implements ClientModInitializer {
                 && Math.abs(Mth.wrapDegrees(sweep.yaw(1) - yaw)) < 0.1f
                 && hits(face, yaw, sweep.pitch(1))) return true;
         float height = queued ? 0.35f + faceHeights[0] * 0.36f : faceHeights[0];
-        float current = runner.getPitch();
+        float current = runner.getXRot();
         float pitch = hits(face, yaw, current) ? current : bridgeAim.pitch(world, runner, face,
                 runner.getRotationVector(0, yaw), height);
         if (!Float.isFinite(pitch)) {
@@ -2168,7 +2168,7 @@ public final class SprintBridge implements ClientModInitializer {
                 cost = model.recoveryCost(stroke) + .85 * (FIRST_CONTACT_TICKS + 1 - entry)
                         - 2 * model.landingAdvance() - 8 * model.forwardSpeedAtLanding();
             } else {
-                cost = stroke.peakDip() + .12 * Math.abs(stroke.pitch[0] - runner.getPitch())
+                cost = stroke.peakDip() + .12 * Math.abs(stroke.pitch[0] - runner.getXRot())
                         + .3 * (FIRST_CONTACT_TICKS + 1 - entry);
                 if (recoveringFromFour) cost += 14;
             }
@@ -2333,7 +2333,7 @@ public final class SprintBridge implements ClientModInitializer {
         if (Double.isNaN(speedStrokeMix)) speedStrokeMix = ThreadLocalRandom.current().nextDouble(2);
         TurnPath path = new TurnPath();
         long start = (long)waitTicks * STEP;
-        float initialYaw = waitTicks > 0 && sweep.active() ? sweep.yawAt(tickSample + start) : runner.getYaw();
+        float initialYaw = waitTicks > 0 && sweep.active() ? sweep.yawAt(tickSample + start) : runner.getYRot();
         float end = directedYaw(initialYaw, speedYaw, -returnSign);
         int leadIn = postFlatLeadIn(waitTicks > 0);
         path.begin(start + leadIn, ENTRY_TICKS * STEP - leadIn, initialYaw, 0, end, 0);
@@ -2372,7 +2372,7 @@ public final class SprintBridge implements ClientModInitializer {
         double incomingRate = returning && sweep.active() ? sweep.yawAt(start) - sweep.yawAt(start - 1) : 0;
         double remainingYaw = fromRebound ? sweep.yaw(1) - sweep.yawAt(start) : 0;
         beginTurnKeys(true);
-        sweep.begin(motionStart, duration - leadIn, runner.getYaw(), runner.getPitch(), directedYaw(speedYaw, -returnSign),
+        sweep.begin(motionStart, duration - leadIn, runner.getYRot(), runner.getXRot(), directedYaw(speedYaw, -returnSign),
                 pitch, 0, placementPeak, 0);
         var random = ThreadLocalRandom.current();
         sweep.usePlacementStroke(speedStrokeMix, centeredClassic && !classicAfterFlat);
@@ -2386,7 +2386,7 @@ public final class SprintBridge implements ClientModInitializer {
         } else {
             // On the first speed after a flat the camera is already coming from
             // below. Follow the existing turn directly to its chosen placement sight.
-            pitchArc.approach(motionStart, speedEntryContact, runner.getPitch(), pitch, random.nextDouble(-.16, .16) + offset(SPEED_PITCH_ARC));
+            pitchArc.approach(motionStart, speedEntryContact, runner.getXRot(), pitch, random.nextDouble(-.16, .16) + offset(SPEED_PITCH_ARC));
         }
         facingBack = true;
         returning = false;
@@ -2397,7 +2397,7 @@ public final class SprintBridge implements ClientModInitializer {
     }
 
     private static Vec3 predictedAirEye(Vec3 heading, int ticks) {
-        Vec3 eye = runner.getEyePos(), velocity = runner.getVelocity();
+        Vec3 eye = runner.getEyePosition(), velocity = runner.getDeltaMovement();
         Vec3 acceleration = ordinarySpeed
                 ? runner.getRotationVector(0, speedYaw + 180 - (straightPlacement ? 0 : returnSign * 45)).multiply(.0196)
                 : heading.multiply(-.0196);
@@ -2411,26 +2411,26 @@ public final class SprintBridge implements ClientModInitializer {
     }
 
     private static boolean hits(BridgeAim.Face face, float yaw, float pitch) {
-        return hits(face,runner.getEyePos(),yaw,pitch);
+        return hits(face,runner.getEyePosition(),yaw,pitch);
     }
 
     private static boolean hits(BridgeAim.Face face, Vec3 eye, float yaw, float pitch) {
-        Vec3 ray = runner.getRotationVector(pitch, yaw).multiply(runner.getBlockInteractionRange());
-        return face.matches(world.raycast(new ClipContext(eye, eye.add(ray),
-                ClipContext.ShapeType.OUTLINE, ClipContext.FluidHandling.NONE, runner)));
+        Vec3 ray = runner.getRotationVector(pitch, yaw).multiply(runner.blockInteractionRange());
+        return face.matches(world.clip(new ClipContext(eye, eye.add(ray),
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, runner)));
     }
 
     private static void aimAtFlatEntry(float yaw, float pitch, int duration) {
         flatTurnPitch = pitch;
         flatTurnEnd = sample + duration;
         if (!facingBack || returning) beginTurnKeys(true);
-        sweep.begin(sample, duration, runner.getYaw(), runner.getPitch(), directedYaw(yaw, -returnSign), pitch);
+        sweep.begin(sample, duration, runner.getYRot(), runner.getXRot(), directedYaw(yaw, -returnSign), pitch);
         facingBack = true;
         returning = false;
     }
 
     private static float directedYaw(float target, int direction) {
-        return directedYaw(runner.getYaw(), target, direction);
+        return directedYaw(runner.getYRot(), target, direction);
     }
 
     private static float directedYaw(float current, float target, int direction) {
@@ -2443,15 +2443,15 @@ public final class SprintBridge implements ClientModInitializer {
     private static void applyLook(float yaw, float pitch) {
         // changeLookDirection consumes scaled mouse deltas (0.15 degrees per unit).
         if (!flatJump && CYCLE.backward() && !returning && !placed.isEmpty()) {
-            pitch = Math.max(pitch, runner.getPitch());
+            pitch = Math.max(pitch, runner.getXRot());
         }
-        float delta = yaw - runner.getYaw();
-        runner.changeLookDirection(delta / 0.15, (pitch - runner.getPitch()) / 0.15);
+        float delta = yaw - runner.getYRot();
+        runner.changeLookDirection(delta / 0.15, (pitch - runner.getXRot()) / 0.15);
         turnKeys.update(sample, turnAngle());
     }
 
     private static void logOpeningStop(Minecraft client, String reason) {
-        var stack = client.player.getMainHandStack();
+        var stack = client.player.getMainHandItem();
         int count = runner == null ? 0 : placed.size();
         if (count == flatBlocks) reason = "Placed locally; missed rebound";
         else if (!(stack.getItem() instanceof BlockItem)) reason = "No block selected in main hand";
@@ -2459,7 +2459,7 @@ public final class SprintBridge implements ClientModInitializer {
         com.mojang.logging.LogUtils.getLogger().info(
                 "Speed Telly opener stopped: {}; blocks={}, opener={}, placement={}, mainKey={}, useKey={}, item={}, count={}",
                 reason, count, "current", "next-tick",
-                activate.getBoundKeyTranslationKey(), client.options.useKey.getBoundKeyTranslationKey(), stack.getItem(), stack.getCount());
+                activate.getBoundKeyTranslationKey(), client.options.keyUse.getBoundKeyTranslationKey(), stack.getItem(), stack.getCount());
     }
 
     private static void abandonOpeningLedge(String reason) {
@@ -2488,7 +2488,7 @@ public final class SprintBridge implements ClientModInitializer {
         if (lastUseTick == clientTick) return false;
         if (placed.size() >= speedBlockCount()) return false;
         if ((changeBlocks && !blockStacks.update(runner.getInventory(), clientTick))
-                || !(runner.getMainHandStack().getItem() instanceof BlockItem)) {
+                || !(runner.getMainHandItem().getItem() instanceof BlockItem)) {
             if (openingLedge != null) {
                 abandonOpeningLedge("No usable block stack");
                 return false;
@@ -2498,12 +2498,12 @@ public final class SprintBridge implements ClientModInitializer {
             return false;
         }
 
-        BlockHitResult hit = client.crosshairTarget instanceof BlockHitResult block
+        BlockHitResult hit = client.hitResult instanceof BlockHitResult block
                 && block.getType() == HitResult.Type.BLOCK ? block : null;
         if ((flatJump || shapedSpeed) && (targetFace == null || !targetFace.matches(hit))) {
             if (openingLedge != null) {
                 String reason = targetFace == null ? "No attachment face selected"
-                        : client.crosshairTarget != null && client.crosshairTarget.getType() == HitResult.Type.ENTITY ? "Entity under crosshair"
+                        : client.hitResult != null && client.hitResult.getType() == HitResult.Type.ENTITY ? "Entity under crosshair"
                         : hit == null ? "Crosshair missed the block"
                         : targetFace.anchor().equals(hit.getBlockPos()) ? "Crosshair hit the wrong face" : "Crosshair hit a different block";
                 if (flatLine == null && !sweep.active() && placed.isEmpty() && targetFace != null) abandonOpeningLedge(reason);
@@ -2519,7 +2519,7 @@ public final class SprintBridge implements ClientModInitializer {
         if (shapedSpeed && placed.size() == 4 && targetFace != null && runner.getBoundingBox().intersects(
                 new AABB(targetFace.destination()))) return false;
         if (hit == null) return false;
-        var context = new BlockPlaceContext(runner, InteractionHand.MAIN_HAND, runner.getMainHandStack(), hit);
+        var context = new BlockPlaceContext(runner, InteractionHand.MAIN_HAND, runner.getMainHandItem(), hit);
         candidate = context.getBlockPos().toImmutable();
         if ((flatJump || shapedSpeed) && !candidate.equals(targetFace.destination())) {
             noteOpeningIssue("Item targets a different block");
@@ -2538,8 +2538,8 @@ public final class SprintBridge implements ClientModInitializer {
 
     private static void beginMiss() {
         missStart = flatLine == null ? sample : Math.max(sample, flatStrokeWall);
-        missYaw = runner.getYaw();
-        missPitch = runner.getPitch();
+        missYaw = runner.getYRot();
+        missPitch = runner.getXRot();
         missedClick = false;
         if (flatJump && flatLine == null) planChainedStroke(missStart);
         missExit = flatLine != null ? Math.max(missStart + STEP, flatLine.lastSample(queueNextTickSelected()))
@@ -2578,14 +2578,14 @@ public final class SprintBridge implements ClientModInitializer {
     }
 
     private static void tryLateClick(Minecraft client) {
-        if (missedClick || sample < missStart + 2L * STEP || !runner.getOffHandStack().isEmpty()
-                || !(runner.getMainHandStack().getItem() instanceof BlockItem) || runner.isUsingItem()
-                || client.options.useKey.isDown()) return;
+        if (missedClick || sample < missStart + 2L * STEP || !runner.getOffhandItem().isEmpty()
+                || !(runner.getMainHandItem().getItem() instanceof BlockItem) || runner.isUsingItem()
+                || client.options.keyUse.isDown()) return;
         client.gameRenderer.updateCrosshairTarget(1);
-        if (client.crosshairTarget == null || client.crosshairTarget.getType() != HitResult.Type.MISS) return;
+        if (client.hitResult == null || client.hitResult.getType() != HitResult.Type.MISS) return;
         if (UseClick.press(client)) {
             missedClick = true;
-            if (client.options.useKey.consumeClick()) ((ClientUseAccessor)client).sprintbridge$use();
+            if (client.options.keyUse.consumeClick()) ((ClientUseAccessor)client).sprintbridge$use();
             UseClick.release(client);
         }
     }
@@ -2603,7 +2603,7 @@ public final class SprintBridge implements ClientModInitializer {
         // If the contact arrived on the physics boundary, the new surface and
         // forward turn must be sampled before the rebound can take its impulse.
         if (waitForMovement) return;
-        CYCLE.tick(true, runner.getVelocity().y, false, true, false);
+        CYCLE.tick(true, runner.getDeltaMovement().y, false, true, false);
         startSegment();
     }
 
@@ -2612,7 +2612,7 @@ public final class SprintBridge implements ClientModInitializer {
         if (beforePhysics) return true;
         if (tickSample + STEP - sample >= STEP / 2 || bridgeAim == null) return false;
         AABB support = new AABB(bridgeAim.speedFace(3).destination());
-        AABB next = runner.getBoundingBox().offset(runner.getVelocity());
+        AABB next = runner.getBoundingBox().offset(runner.getDeltaMovement());
         return next.maxX > support.minX && next.minX < support.maxX
                 && next.maxZ > support.minZ && next.minZ < support.maxZ;
     }
@@ -2670,13 +2670,13 @@ public final class SprintBridge implements ClientModInitializer {
         Vec3 eye = predictedAirEye(runner.getRotationVector(0, speedYaw), moves);
         // The last contact may be on a tick already supported by the preceding block.
         // The air-only extrapolation would put the eye below that landing surface.
-        double landingEye = takeoff.getY() + 2 + runner.getEyePos().y - runner.getY();
+        double landingEye = takeoff.getY() + 2 + runner.getEyePosition().y - runner.getY();
         if (eye.y < landingEye) eye = new Vec3(eye.x, landingEye, eye.z);
         float pitch = recoveryStroke.pitchAt(contact);
         float previous = recoveryStroke.pitchAt(contact - 1);
         for (float lead = supportLead(); lead >= 4; lead -= 4) {
             float yaw = speedYaw + returnSign * lead;
-            SpeedFinish.Window window = SpeedFinish.window(bridgeAim, face, eye, runner.getRotationVector(0, yaw), runner.getBlockInteractionRange(), .07, .085);
+            SpeedFinish.Window window = SpeedFinish.window(bridgeAim, face, eye, runner.getRotationVector(0, yaw), runner.blockInteractionRange(), .07, .085);
             if (window == null) continue;
             float lo = Math.max(previous, window.low() + .05f), hi = Math.min(pitch + 2, window.high() - .05f);
             if (lo > hi) continue;
@@ -2697,7 +2697,7 @@ public final class SprintBridge implements ClientModInitializer {
         if (remaining <= 0) return;
         int ticks = (int)Math.max(1, (finalDipEnd - tickSample + STEP - 1) / STEP);
         var face = bridgeAim.speedFace(capLast ? 4 : 3);
-        float from = runner.getYaw();
+        float from = runner.getYRot();
         Vec3 eye = predictedAirEye(runner.getRotationVector(0, speedYaw), ticks);
         float maxLead = (float)((12 + 4 * firstFaceFraction) + (6 + 3 * firstFaceFraction) * segmentTurnAmount / 100);
         // The fourth block now exists. Fit the small lead-in against its actual
@@ -2705,9 +2705,9 @@ public final class SprintBridge implements ClientModInitializer {
         for (float lead = maxLead; ; lead = Math.max(0, lead - 1)) {
             float yaw = from + returnSign * lead;
             var window = SpeedFinish.window(bridgeAim, face, eye, runner.getRotationVector(0, yaw),
-                    runner.getBlockInteractionRange(), .07, .10);
+                    runner.blockInteractionRange(), .07, .10);
             if (window != null) {
-                float low = Math.max(runner.getPitch(), Math.max(classicPitch, window.low()));
+                float low = Math.max(runner.getXRot(), Math.max(classicPitch, window.low()));
                 float high = Math.min(classicPitch + 12, window.high());
                 if (low <= high) {
                     float margin = Math.min(.35f, (high - low) / 4);
@@ -2728,9 +2728,9 @@ public final class SprintBridge implements ClientModInitializer {
     }
 
     private static void observeUse(Minecraft client) {
-        if (candidate == null || world != client.world) return;
+        if (candidate == null || world != client.level) return;
         if (!held()) {
-            if (client.currentScreen != null) noteOpeningIssue("Use opened a screen");
+            if (client.gui.screen() != null) noteOpeningIssue("Use opened a screen");
             return;
         }
         BlockState after = world.getBlockState(candidate);
@@ -2740,14 +2740,14 @@ public final class SprintBridge implements ClientModInitializer {
                 openingUseIssue = null;
                 if (placed.size() == flatBlocks) lastOpenerResult = flatBlocks + "/" + flatBlocks + "  Placed on client";
             }
-            if (changeBlocks) blockStacks.placed(runner.getInventory(), clientTick, runner.getAbilities().creativeMode);
+            if (changeBlocks) blockStacks.placed(runner.getInventory(), clientTick, runner.getAbilities().instabuild);
             inputReady = false;
             if (skippingCap() && placed.size() == 3) leadIntoLastSupport();
             if (ordinarySpeed && placed.size() == 4) {
                 if (waitingForTurnout()) {
                     // The landing block is already placed. Lead into the forward
                     // turn throughout the spare contact tick, on the same camera.
-                    finalDipFromYaw = runner.getYaw();
+                    finalDipFromYaw = runner.getYRot();
                     finalYawLead = returnSign * supportLead();
                     finalLeadStart = sample;
                     finalLeadEnd = recoveryStart + (long)recoveryStroke.turnoutTick * STEP;
@@ -2756,7 +2756,7 @@ public final class SprintBridge implements ClientModInitializer {
             if (fourBlockSpeed && placed.size() == 5) {
                 float configuredLead = (float)offset(GAIN_HEADING);
                 float yawLead = configuredLead;
-                Vec3 heading = runner.getRotationVector(0, runner.getYaw() + configuredLead);
+                Vec3 heading = runner.getRotationVector(0, runner.getYRot() + configuredLead);
                 Vec3 eye = predictedAirEye(heading, 1);
                 BridgeAim.Face extension = bridgeAim.fourBlockExtension();
                 float endPitch = bridgeAim.pitch(world, runner, eye, extension, heading, .55 + offset(GAIN_HEIGHT), Float.NaN);
@@ -2765,13 +2765,13 @@ public final class SprintBridge implements ClientModInitializer {
                 if (Float.isFinite(endPitch)) {
                     for (float lead = (float)((33 + 5 * firstFaceFraction) * segmentTurnAmount / 100.0); lead >= 4; lead -= 4) {
                         float trial = configuredLead + returnSign * lead;
-                        Vec3 direction = runner.getRotationVector(0, runner.getYaw() + trial);
-                        SpeedFinish.Window window = SpeedFinish.window(bridgeAim, extension, eye, direction, runner.getBlockInteractionRange(), .12, .13);
+                        Vec3 direction = runner.getRotationVector(0, runner.getYRot() + trial);
+                        SpeedFinish.Window window = SpeedFinish.window(bridgeAim, extension, eye, direction, runner.blockInteractionRange(), .12, .13);
                         if (window == null) continue;
-                        float low = Math.max(window.low(), runner.getPitch());
+                        float low = Math.max(window.low(), runner.getXRot());
                         if (low + .2f > window.high()) continue;
                         float sight = Math.max(low, Math.min(endPitch, window.high() - .1f));
-                        if (hits(extension, eye, runner.getYaw() + trial, sight)) {
+                        if (hits(extension, eye, runner.getYRot() + trial, sight)) {
                             yawLead = trial;
                             endPitch = sight;
                             break;
@@ -2779,11 +2779,11 @@ public final class SprintBridge implements ClientModInitializer {
                     }
                 }
                 if (Float.isFinite(endPitch)) {
-                    classicPitch = runner.getPitch();
+                    classicPitch = runner.getXRot();
                     finalDip = Math.max(0, endPitch - classicPitch);
                     finalDipStart = sample;
                     finalDipEnd = tickSample + STEP;
-                    finalDipFromYaw = runner.getYaw();
+                    finalDipFromYaw = runner.getYRot();
                     finalYawLead = yawLead;
                     finalLeadStart = sample;
                     finalLeadEnd = finalDipEnd;
@@ -2818,9 +2818,9 @@ public final class SprintBridge implements ClientModInitializer {
             }
         } else if (openingLedge != null) {
             // The ray and hand passed validation. This is more specific than an earlier missed ray.
-            if (client.interactionManager != null && client.interactionManager.isBreakingBlock()) {
+            if (client.gameMode != null && client.gameMode.isBreakingBlock()) {
                 openingUseIssue = "Mining blocked Use";
-            } else if (!runner.getAbilities().allowModifyWorld && !runner.getMainHandStack().canPlaceOn(
+            } else if (!runner.getAbilities().allowModifyWorld && !runner.getMainHandItem().canPlaceOn(
                     new BlockInWorld(world, targetFace.anchor(), false))) {
                 openingUseIssue = "Item lacks build permission here";
             } else {
@@ -2848,11 +2848,11 @@ public final class SprintBridge implements ClientModInitializer {
     private static boolean landingSupportBelow() {
         // A block directly below at the apex may be several blocks behind us at touchdown.
         // Keep extending until the descending feet can actually reach a new block this tick.
-        double nextFootY = runner.getY() + runner.getVelocity().y;
+        double nextFootY = runner.getY() + runner.getDeltaMovement().y;
         for (BlockPos pos : placed) {
             if (pos.getX() != runner.getBlockX() || pos.getZ() != runner.getBlockZ()) continue;
             var shape = world.getBlockState(pos).getCollisionShape(world, pos);
-            for (var box : shape.getBoundingBoxes()) {
+            for (var box : shape.toAabbs()) {
                 double x = runner.getX() - pos.getX(), z = runner.getZ() - pos.getZ();
                 if (x >= box.minX && x <= box.maxX && z >= box.minZ && z <= box.maxZ
                         && nextFootY <= pos.getY() + box.maxY

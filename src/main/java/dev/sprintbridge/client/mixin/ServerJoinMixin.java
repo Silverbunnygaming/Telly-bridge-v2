@@ -22,7 +22,7 @@ abstract class ServerJoinMixin implements ServerPolicy.GuardedConnection {
             ServerAddress address, ServerData info, boolean quickPlay, CookieStorage cookies, CallbackInfo ci) {
         if (ServerPolicy.blocked(address.getAddress()) || (info != null && ServerPolicy.blocked(info.address))) {
             ci.cancel();
-            client.setScreen(new DisconnectedScreen(parent, Component.literal("Speed Telly"),
+            client.gui.setScreen(new DisconnectedScreen(parent, Component.literal("Speed Telly"),
                     Component.literal(ServerPolicy.BLOCKED)));
         }
     }

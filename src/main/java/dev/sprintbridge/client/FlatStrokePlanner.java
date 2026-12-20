@@ -38,18 +38,18 @@ final class FlatStrokePlanner {
     private static FlatLine planStroke(LocalPlayer player, BridgeAim aim, long start, long firstMove,
                          float endYaw, double bow, int first, ClickCadence clicks, boolean classicOpening,
                          int blocks, boolean fastOpening, FlatLine guide) {
-        float initial = player.getPitch(), yaw = player.getYaw();
-        boolean partialOpening = first == 0 && OpeningLedge.partial(player.getEntityWorld(), player, aim.ledge());
+        float initial = player.getXRot(), yaw = player.getYRot();
+        boolean partialOpening = first == 0 && OpeningLedge.partial(player.level(), player, aim.ledge());
         FlatLine.Arc arc = new FlatLine.Arc(yaw, initial, endYaw, bow, blocks == 5);
         Window[][] faces = new Window[blocks][HORIZON+1];
-        Vec3 eye = player.getEyePos(), initialEye = eye, velocity = player.getVelocity();
+        Vec3 eye = player.getEyePosition(), initialEye = eye, velocity = player.getDeltaMovement();
         double feet = player.getY(), floor = aim.ledge().getY()+1;
-        Vec3 outward = aim.outward().getDoubleVector();
-        Vec3 penultimateEdge = Vec3.ofCenter(aim.flatFace(blocks - 1).anchor()).add(outward.multiply(0.5));
+        Vec3 outward = aim.outward().getUnitVec3();
+        Vec3 penultimateEdge = Vec3.atCenterOf(aim.flatFace(blocks - 1).anchor()).add(outward.multiply(0.5));
         int[] supportNeeded = new int[HORIZON+1];
         int landingTick = HORIZON;
         boolean shortLanding = false;
-        boolean grounded = player.isOnGround();
+        boolean grounded = player.onGround();
         for (int tick=1; tick<=HORIZON; tick++) {
             // S accelerates toward the row during the entire stroke.
             float predictedYaw = arc.yaw(Math.min(87, initial + 8*tick));
@@ -62,22 +62,22 @@ final class FlatStrokePlanner {
             Vec3 move = velocity.add(forward.multiply(grounded ? 0.098 : 0.0196));
             // Vertical collision uses the footprint before horizontal movement. Until the
             // last click succeeds, the penultimate block is the end of the available floor.
-            boolean supported = eye.subtract(penultimateEdge).dotProduct(outward) < player.getWidth() / 2;
+            boolean supported = eye.subtract(penultimateEdge).dot(outward) < player.getWidth() / 2;
             supportNeeded[tick] = supportNeeded[tick-1];
             if (move.y <= 0 && feet + move.y <= floor) {
                 // For 5BF the penultimate edge is precisely the usual 4BF
                 // finish. Measure travel on the bridge axis in either direction.
                 if (blocks == 5 && tick <= landingTick && guide != null
-                        && eye.add(move).subtract(penultimateEdge).dotProduct(outward) < FIVE_FLAT_THRESHOLD)
+                        && eye.add(move).subtract(penultimateEdge).dot(outward) < FIVE_FLAT_THRESHOLD)
                     return null;
                 if (tick <= landingTick && first == 0 && blocks == 4) {
                     // On the inner part of block four the final face moves rapidly below the eye.
-                    shortLanding = eye.add(move).subtract(penultimateEdge).dotProduct(outward) < .96;
+                    shortLanding = eye.add(move).subtract(penultimateEdge).dot(outward) < .96;
                 }
                 landingTick = Math.min(landingTick, tick);
                 // Vertical collision uses the footprint before this move. The predicted
                 // floor exists only if a matching row block has already been placed.
-                double rear = eye.subtract(penultimateEdge).dotProduct(outward) + (blocks - 1) - player.getWidth()/2;
+                double rear = eye.subtract(penultimateEdge).dot(outward) + (blocks - 1) - player.getWidth()/2;
                 supportNeeded[tick] = Math.max(supportNeeded[tick], (int)Math.floor(rear + 0.025) + 1);
             }
             double newFeet = supported ? Math.max(floor, feet + move.y) : feet + move.y;
@@ -86,7 +86,7 @@ final class FlatStrokePlanner {
             velocity = new Vec3(move.x*(grounded ? 0.546 : 0.91), ((lands ? 0 : move.y)-0.08)*0.98, move.z*(grounded ? 0.546 : 0.91));
             grounded = lands;
             feet = newFeet;
-            AABB body = player.getBoundingBox().offset(eye.subtract(initialEye));
+            AABB body = player.getBoundingBox().move(eye.subtract(initialEye));
             for (int i=first; i<blocks; i++) {
                 var face = aim.flatFace(i);
                 if (!body.intersects(new AABB(face.destination()))
@@ -105,7 +105,7 @@ final class FlatStrokePlanner {
         // On a bottom slab the flat is half a block higher than the launch surface.
         // The older Classic stroke can hit its first face and run out of separate
         // movement ticks for the rest. Fit all four into the shortened flight.
-        boolean shortClassic = classicOpening && partialOpening && OpeningLedge.bottomSlab(player.getEntityWorld(), aim.ledge());
+        boolean shortClassic = classicOpening && partialOpening && OpeningLedge.bottomSlab(player.level(), aim.ledge());
         FlatLine line = chooseStroke(arc, initial, faces, supportNeeded, landingTick, start, firstMove,
                 first, clicks, partialOpening, classicOpening, fastOpening || shortClassic);
         if (line != null && first == 0 && blocks == 4 && SprintBridge.queueNextTickSelected()) {
@@ -445,9 +445,9 @@ final class FlatStrokePlanner {
 
     private static Window window(LocalPlayer player, Vec3 eye, BridgeAim.Face face, FlatLine.Arc arc,
                                  boolean realAnchor, boolean partialFace, double minimumDistance) {
-        Vec3 normal = face.side().getDoubleVector();
-        Vec3 center = Vec3.ofCenter(face.anchor()).add(normal.multiply(0.5));
-        double distance = eye.subtract(center).dotProduct(normal);
+        Vec3 normal = face.side().getUnitVec3();
+        Vec3 center = Vec3.atCenterOf(face.anchor()).add(normal.multiply(0.5));
+        double distance = eye.subtract(center).dot(normal);
         if (distance <= minimumDistance) return null;
         float low = 90, high = -90;
         Window bestPatch = null;
@@ -458,16 +458,16 @@ final class FlatStrokePlanner {
             double drop = eye.y-face.anchor().getY()-n/20.0;
             float pitch = (float)Math.toDegrees(Math.atan2(drop, distance));
             Vec3 direction = player.getRotationVector(0, arc.yaw(pitch));
-            double run = distance / -direction.dotProduct(normal);
+            double run = distance / -direction.dot(normal);
             pitch = (float)Math.toDegrees(Math.atan2(drop,run));
             Vec3 point = eye.add(direction.multiply(run));
-            if (run<=0 || run*run+drop*drop > player.getBlockInteractionRange()*player.getBlockInteractionRange()) continue;
+            if (run<=0 || run*run+drop*drop > player.blockInteractionRange()*player.blockInteractionRange()) continue;
             double width = face.side().getOffsetX()!=0 ? point.z-face.anchor().getZ() : point.x-face.anchor().getX();
             if (width<0.025 || width>0.975) continue;
             if (realAnchor) {
-                Vec3 ray=player.getRotationVector(pitch,arc.yaw(pitch)).multiply(player.getBlockInteractionRange());
-                var hit=player.getEntityWorld().raycast(new ClipContext(eye,eye.add(ray),
-                        ClipContext.ShapeType.OUTLINE,ClipContext.FluidHandling.NONE,player));
+                Vec3 ray=player.getRotationVector(pitch,arc.yaw(pitch)).multiply(player.blockInteractionRange());
+                var hit=player.level().raycast(new ClipContext(eye,eye.add(ray),
+                        ClipContext.Block.OUTLINE,ClipContext.Fluid.NONE,player));
                 if (hit.getType()!=HitResult.Type.BLOCK || !face.matches(hit)) continue;
                 if (partialFace) {
                     // A stair's upper and lower risers can both face us with a tread

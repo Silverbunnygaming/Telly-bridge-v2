@@ -36,22 +36,22 @@ public final class SpeedTellyScreen extends Screen {
         int half = (full - 4) / 2;
         option(x, top + 51, half, () -> "Place turn: " + (SprintBridge.settings().turnRight() ? "Right" : "Left"),
                 SprintBridge::toggleTurnDirection);
-        option(x + half + 4, top + 51, half, () -> "Offsets: " + (SprintBridge.settings().centered() ? "Center" : "Side"), () -> client.setScreen(new OffsetScreen(this)));
+        option(x + half + 4, top + 51, half, () -> "Offsets: " + (SprintBridge.settings().centered() ? "Center" : "Side"), () -> minecraft.gui.setScreen(new OffsetScreen(this)));
         option(x, top + 74, full, () -> Component.translatable(SprintBridge.settings().changeBlocks()
                         ? "sprintbridge.blocks_changer.on" : "sprintbridge.blocks_changer.off").getString(), SprintBridge::toggleBlockStacks);
         option(x, top + 97, full, () -> Component.translatable(SprintBridge.missQueued()
                 ? "sprintbridge.miss_queued" : "sprintbridge.queue_miss").getString(), SprintBridge::queueMiss);
         addTurnAmount(x, top + 121, full);
         int third = (full - 8) / 3;
-        option(x, top + 159, third, () -> "Presets", () -> client.setScreen(new PresetScreen(this)));
-        option(x + third + 4, top + 159, third, () -> "Credits", () -> client.setScreen(new ContributorScreen(this)));
+        option(x, top + 159, third, () -> "Presets", () -> minecraft.gui.setScreen(new PresetScreen(this)));
+        option(x + third + 4, top + 159, third, () -> "Credits", () -> minecraft.gui.setScreen(new ContributorScreen(this)));
         option(x + 2 * (third + 4), top + 159, full - 2 * (third + 4), () -> Component.translatable("gui.done").getString(), this::close);
     }
 
     private void addTurnAmount(int x, int y, int width) {
         int percent = SprintBridge.settings().turnWhilePlacing();
-        TurnSlider slider = addDrawableChild(new TurnSlider(x, y, width - 44, percent));
-        turnAmountField = addDrawableChild(new EditBox(textRenderer, x + width - 38, y, 38, 20,
+        TurnSlider slider = addRenderableWidget(new TurnSlider(x, y, width - 44, percent));
+        turnAmountField = addRenderableWidget(new EditBox(textRenderer, x + width - 38, y, 38, 20,
                 Component.literal("Extra last-block turn, 0 to 100 percent")) {
             @Override public void setFocused(boolean focused) {
                 super.setFocused(focused);
@@ -105,7 +105,7 @@ public final class SpeedTellyScreen extends Screen {
     }
 
     private void option(int x, int y, int width, Supplier<String> label, Runnable change) {
-        addDrawableChild(new AbstractButton(x, y, width, 20, lettering(label.get())) {
+        addRenderableWidget(new AbstractButton(x, y, width, 20, lettering(label.get())) {
             @Override public void onPress(InputWithModifiers input) {
                 change.run();
                 setMessage(lettering(label.get()));
@@ -131,21 +131,21 @@ public final class SpeedTellyScreen extends Screen {
     }
 
     @Override
-    public void close() { client.setScreen(parent); }
+    public void close() { minecraft.gui.setScreen(parent); }
 
     @Override
-    public void render(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
+    public void extractRenderState(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta) {
         MenuArt.rounded(context, left, top, panelWidth, PANEL_HEIGHT, 9, 0xfff4f4f4);
         MenuArt.rounded(context, left + 1, top + 1, panelWidth - 2, PANEL_HEIGHT - 2, 8, 0xff080808);
         if (CreditArtwork.available()) CreditArtwork.drawHeading(context, width, top + 9);
-        else context.drawCenteredTextWithShadow(textRenderer, Component.literal("By DanielAtias").styled(s -> s.withFont(HEADING)), width / 2, top + 11, 0xffffffff);
+        else context.centeredText(textRenderer, Component.literal("By DanielAtias").styled(s -> s.withFont(HEADING)), width / 2, top + 11, 0xffffffff);
         int statusY = top + 28;
         for (var line : textRenderer.wrapLines(lettering("Last opener: " + SprintBridge.lastOpener()), panelWidth - 20)) {
             context.drawText(textRenderer, line, (width - textRenderer.getWidth(line)) / 2, statusY, 0xffdddddd, false);
             statusY += textRenderer.fontHeight;
         }
         centered(context, lettering("Last speed: " + SprintBridge.lastSpeed()), top + 146, 0xffdddddd);
-        super.render(context, mouseX, mouseY, delta);
+        super.extractRenderState(context, mouseX, mouseY, delta);
     }
 
     private void centered(GuiGraphicsExtractor ctx, Component text, int y, int color) {
