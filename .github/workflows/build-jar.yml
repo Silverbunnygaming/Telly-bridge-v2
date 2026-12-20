@@ -1,0 +1,187 @@
+name: Build Minecraft 26.2 Fabric JAR
+
+on:
+  push:
+    paths:
+      - '*.zip'
+      - '.github/workflows/build-jar.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-fabric-jar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Put the ported project ZIP in the repository root.
+      # This project is a single Gradle project (there is no :fabric subproject).
+      - name: Find and extract source ZIP
+        id: extract
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mapfile -t ZIP_FILES < <(find . -maxdepth 1 -type f -iname '*.zip' -print | sort)
+
+          if [ "${#ZIP_FILES[@]}" -eq 0 ]; then
+            echo "::error::Repository root me koi .zip file nahi mili."
+            exit 1
+          fi
+
+          if [ "${#ZIP_FILES[@]}" -gt 1 ]; then
+            echo "::error::Repository root me multiple ZIP files hain. Sirf ported project ZIP rakho."
+            printf 'Found: %s\n' "${ZIP_FILES[@]}"
+            exit 1
+          fi
+
+          ZIP_FILE="${ZIP_FILES[0]}"
+          echo "Using ZIP: $ZIP_FILE"
+
+          EXTRACT_DIR="$RUNNER_TEMP/minecraft-262-source"
+          rm -rf "$EXTRACT_DIR"
+          mkdir -p "$EXTRACT_DIR"
+          unzip -q "$ZIP_FILE" -d "$EXTRACT_DIR"
+
+          GRADLEW_PATH="$(find "$EXTRACT_DIR" -maxdepth 6 -type f -name gradlew -not -path '*/__MACOSX/*' -print -quit)"
+          if [ -z "$GRADLEW_PATH" ]; then
+            echo "::error::Extracted ZIP me gradlew nahi mila."
+            exit 1
+          fi
+
+          PROJECT_DIR="$(dirname "$GRADLEW_PATH")"
+          if [ ! -f "$PROJECT_DIR/build.gradle" ] && [ ! -f "$PROJECT_DIR/build.gradle.kts" ]; then
+            echo "::error::gradlew ke saath build.gradle/build.gradle.kts nahi mila: $PROJECT_DIR"
+            exit 1
+          fi
+
+          echo "Detected Gradle project: $PROJECT_DIR"
+          echo "project_dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Setup JDK 25
+        uses: actions/setup-java@v4
+        with:
+          java-version: '25'
+          distribution: 'zulu'
+          cache: gradle
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # Retains the Mojang libraries repository workaround from the
+      # user-provided workflow example.
+      - name: Add Mojang libraries repository init script
+        shell: bash
+        run: |
+          set -euo pipefail
+          GRADLE_HOME_DIR="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          mkdir -p "$GRADLE_HOME_DIR/init.d"
+          cat > "$GRADLE_HOME_DIR/init.d/mojang-libraries.gradle" <<'EOF'
+          allprojects {
+              repositories {
+                  maven {
+                      name = "MojangLibraries"
+                      url = uri("https://libraries.minecraft.net/")
+                      metadataSources {
+                          mavenPom()
+                          artifact()
+                      }
+                      content {
+                          includeGroup("org.lwjgl")
+                      }
+                  }
+              }
+          }
+          EOF
+          cat "$GRADLE_HOME_DIR/init.d/mojang-libraries.gradle"
+
+      - name: Build Fabric mod with Gradle
+        shell: bash
+        working-directory: ${{ steps.extract.outputs.project_dir }}
+        run: |
+          set -euo pipefail
+          chmod +x ./gradlew
+          java -version
+          ./gradlew --version
+          ./gradlew clean build --stacktrace
+
+      - name: Collect final mod JAR
+        id: collect
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          PROJECT_DIR="${{ steps.extract.outputs.project_dir }}"
+          LIBS_DIR="$PROJECT_DIR/build/libs"
+
+          if [ ! -d "$LIBS_DIR" ]; then
+            echo "::error::Build output directory nahi mila: $LIBS_DIR"
+            exit 1
+          fi
+
+          echo "Available build outputs:"
+          ls -lah "$LIBS_DIR"
+
+          mapfile -t JARS < <(
+            find "$LIBS_DIR" -maxdepth 1 -type f -name '*.jar' \
+              ! -name '*-sources.jar' \
+              ! -name '*-javadoc.jar' \
+              ! -name '*-dev*.jar' \
+              ! -name '*-shadow*.jar' \
+              -print | sort
+          )
+
+          if [ "${#JARS[@]}" -eq 0 ]; then
+            echo "::error::Final mod JAR nahi mila."
+            exit 1
+          fi
+
+          if [ "${#JARS[@]}" -gt 1 ]; then
+            echo "::error::Multiple possible final JARs mile; automatically choose nahi kiya."
+            printf 'Candidate: %s\n' "${JARS[@]}"
+            exit 1
+          fi
+
+          JAR_FILE="${JARS[0]}"
+          JAR_NAME="$(basename "$JAR_FILE")"
+          cp "$JAR_FILE" "$GITHUB_WORKSPACE/$JAR_NAME"
+
+          echo "Final JAR: $JAR_NAME"
+          echo "jar_name=$JAR_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload JAR as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: speed-telly-minecraft-26.2
+          path: ${{ steps.collect.outputs.jar_name }}
+          if-no-files-found: error
+          retention-days: 30
+
+      # Also places the built JAR in the repository root, matching the
+      # behavior of the user's previously successful workflow.
+      - name: Commit built JAR to repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -f -- "${{ steps.collect.outputs.jar_name }}"
+
+          if git diff --cached --quiet; then
+            echo "JAR me koi change nahi; commit skip."
+            exit 0
+          fi
+
+          git commit -m "Add Minecraft 26.2 build: ${{ steps.collect.outputs.jar_name }} [skip ci]"
+          git push
+          
