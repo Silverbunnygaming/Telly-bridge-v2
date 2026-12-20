@@ -1,17 +1,17 @@
 package dev.sprintbridge.client;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.ItemPlacementContext;
-import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.core.BlockPos;
 
 /** Read only the live player's world and use the same input path as a Classic. */
 final class FinishView implements ClutchFinish.View {
-    private final MinecraftClient mc;
-    FinishView(MinecraftClient client) { mc=client; }
+    private final Minecraft mc;
+    FinishView(Minecraft client) { mc=client; }
 
     public boolean solid(int x,int y,int z) {
         BlockPos p=new BlockPos(x,y,z);
@@ -55,7 +55,7 @@ final class FinishView implements ClutchFinish.View {
         if (!(mc.crosshairTarget instanceof BlockHitResult hit) || hit.getType()!=HitResult.Type.BLOCK
                 || !new BlockPos(x,y,z).equals(hit.getBlockPos())
                 || hit.getSide().getOffsetX()!=dx || hit.getSide().getOffsetZ()!=dz) return false;
-        var context=new ItemPlacementContext(mc.player,Hand.MAIN_HAND,mc.player.getMainHandStack(),hit);
+        var context=new BlockPlaceContext(mc.player,InteractionHand.MAIN_HAND,mc.player.getMainHandStack(),hit);
         if (!context.canPlace() || !(mc.player.getMainHandStack().getItem() instanceof BlockItem item)) return false;
         context=item.getPlacementContext(context);
         return context!=null && context.getBlockPos().equals(new BlockPos(x+dx,y,z+dz))

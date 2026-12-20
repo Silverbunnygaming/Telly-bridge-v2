@@ -8,12 +8,12 @@ import java.security.MessageDigest;
 import java.security.Signature;
 import java.security.cert.CertificateFactory;
 import java.util.HexFormat;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.texture.NativeImage;
-import net.minecraft.client.texture.NativeImageBackedTexture;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
 
 final class CreditArtwork {
     private static final String CERTIFICATE = "521a87af6fab8e4671747789cdc7a1a377b71534092c50fe4d00231a148040b4";
@@ -48,12 +48,12 @@ final class CreditArtwork {
             for (int i = 0; i < pixels.length; i++) {
                 image.setColorArgb(i % CreditPixels.WIDTH, i / CreditPixels.WIDTH, (pixels[i] << 24) | 0xffffff);
             }
-            var texture = new NativeImageBackedTexture(() -> "DanielAtias credits", image) {
+            var texture = new DynamicTexture(() -> "DanielAtias credits", image) {
                 @Override public net.minecraft.client.gl.GpuSampler getSampler() {
                     return com.mojang.blaze3d.systems.RenderSystem.getSamplerCache().get(com.mojang.blaze3d.textures.FilterMode.LINEAR);
                 }
             };
-            MinecraftClient.getInstance().getTextureManager().registerTexture(IMAGE, texture);
+            Minecraft.getInstance().getTextureManager().registerTexture(IMAGE, texture);
             verified = true;
         } catch (IOException | GeneralSecurityException | IllegalArgumentException | IndexOutOfBoundsException | java.nio.BufferUnderflowException | NoClassDefFoundError e) {
             com.mojang.logging.LogUtils.getLogger().warn("Could not verify the Speed Telly credits", e);
@@ -61,13 +61,13 @@ final class CreditArtwork {
         return verified;
     }
 
-    static void drawHeading(DrawContext ctx, int screenWidth, int y) {
+    static void drawHeading(GuiGraphicsExtractor ctx, int screenWidth, int y) {
         int width = CreditPixels.HEADING_WIDTH / 4;
         ctx.drawTexture(RenderPipelines.GUI_TEXTURED, IMAGE, (screenWidth - width) / 2, y, 0, 0, width, CreditPixels.HEADING_HEIGHT / 4,
                 CreditPixels.HEADING_WIDTH, CreditPixels.HEADING_HEIGHT, CreditPixels.WIDTH, CreditPixels.HEIGHT, 0xffffffff);
     }
 
-    static void draw(DrawContext ctx, int centerX, int y, int width, int sourceY, int sourceHeight) {
+    static void draw(GuiGraphicsExtractor ctx, int centerX, int y, int width, int sourceY, int sourceHeight) {
         int height = Math.max(1, Math.round(width * sourceHeight / (float) CreditPixels.WIDTH));
         ctx.drawTexture(RenderPipelines.GUI_TEXTURED, IMAGE, centerX - width / 2, y, 0, sourceY, width, height,
                 CreditPixels.WIDTH, sourceHeight, CreditPixels.WIDTH, CreditPixels.HEIGHT, 0xffffffff);

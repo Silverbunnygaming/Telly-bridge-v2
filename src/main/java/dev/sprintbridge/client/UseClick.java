@@ -7,8 +7,8 @@ import com.sun.jna.platform.win32.WinDef.LPARAM;
 import com.sun.jna.platform.win32.WinDef.WPARAM;
 import dev.sprintbridge.client.mixin.MouseButtonAccessor;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.input.MouseInput;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.KeyMapping;
 import com.mojang.blaze3d.platform.InputConstants;
 import org.lwjgl.glfw.GLFW;
@@ -29,7 +29,7 @@ final class UseClick {
 
     private UseClick() {}
 
-    static boolean press(MinecraftClient client) {
+    static boolean press(Minecraft client) {
         release(client);
         KeyMapping use = client.options.useKey;
         if (client.currentScreen != null || client.getOverlay() != null || !client.isWindowFocused())
@@ -49,11 +49,11 @@ final class UseClick {
         return true;
     }
 
-    static void update(MinecraftClient client) {
+    static void update(Minecraft client) {
         if (down >= 0 && (System.nanoTime() >= releaseAt || !client.isWindowFocused() || client.currentScreen != null)) release(client);
     }
 
-    static void release(MinecraftClient client) {
+    static void release(Minecraft client) {
         if (down < 0) return;
         int button = down;
         if (nativeRight(button) && Windows.physicallyDown()) {
@@ -72,12 +72,12 @@ final class UseClick {
         return button == GLFW.GLFW_MOUSE_BUTTON_RIGHT && Platform.get() == Platform.WINDOWS;
     }
 
-    private static void send(MinecraftClient client, int button, boolean press) {
+    private static void send(Minecraft client, int button, boolean press) {
         long window = client.getWindow().getHandle();
         if (nativeRight(button)) {
             Windows.rightButton(client, window, press);
         } else {
-            ((MouseButtonAccessor)client.mouse).sprintbridge$mouseButton(window, new MouseInput(button, 0),
+            ((MouseButtonAccessor)client.mouse).sprintbridge$mouseButton(window, new MouseButtonInfo(button, 0),
                     press ? GLFW.GLFW_PRESS : GLFW.GLFW_RELEASE);
         }
     }
@@ -90,7 +90,7 @@ final class UseClick {
             return User32.INSTANCE.GetAsyncKeyState(VK_RBUTTON) < 0;
         }
 
-        static void rightButton(MinecraftClient client, long window, boolean press) {
+        static void rightButton(Minecraft client, long window, boolean press) {
             var hwnd = new HWND(Pointer.createConstant(GLFWNativeWin32.glfwGetWin32Window(window)));
             long position = (((long)client.mouse.getY() & 0xffffL) << 16) | ((long)client.mouse.getX() & 0xffffL);
             // Deliver on the game thread through its own window. GLFW updates the button state

@@ -30,3 +30,7 @@ tasks.named('jar') { from sourceSets.core.output }
 tasks.named('processResources') {
     from([rootProject.file('LICENSE'), rootProject.file('NOTICE')]) { into 'META-INF' }
 }
+
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs += ['-Xmaxerrs', '5000']
+}

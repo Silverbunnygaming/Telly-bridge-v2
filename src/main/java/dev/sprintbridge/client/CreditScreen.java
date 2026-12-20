@@ -1,14 +1,14 @@
 package dev.sprintbridge.client;
 
 import dev.sprintbridge.client.credits.CreditPixels;
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.TitleScreen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.input.KeyInput;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.text.Text;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.network.chat.Component;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
@@ -16,23 +16,23 @@ public final class CreditScreen extends Screen {
     private static final long RETURN_DELAY = TimeUnit.MINUTES.toNanos(1);
     private static CreditScreen active;
     private static boolean returningToTitle;
-    private final ClientWorld world;
+    private final ClientLevel world;
     private long returnAt;
     private long displayedSeconds = -1;
-    private ButtonWidget returnButton;
+    private Button returnButton;
 
-    private CreditScreen(ClientWorld world) {
-        super(Text.literal("Speed Telly Mod — By DanielAtias"));
+    private CreditScreen(ClientLevel world) {
+        super(Component.literal("Speed Telly Mod — By DanielAtias"));
         this.world = world;
     }
 
-    public static void open(MinecraftClient client) {
+    public static void open(Minecraft client) {
         if (client.world == null || client.player == null || client.currentScreen != null) return;
         active = new CreditScreen(client.world);
         client.setScreen(active);
     }
 
-    public static void tick(MinecraftClient client) {
+    public static void tick(Minecraft client) {
         if (returningToTitle && client.world == null && !client.isIntegratedServerRunning()) {
             returningToTitle = false;
             if (!(client.currentScreen instanceof TitleScreen)) client.setScreen(new TitleScreen());
@@ -48,7 +48,7 @@ public final class CreditScreen extends Screen {
     @Override protected void init() {
         int buttonWidth = Math.min(width - 12, 300);
         int x = (width - buttonWidth) / 2;
-        returnButton = addDrawableChild(ButtonWidget.builder(Text.literal("Return to title"), b -> {
+        returnButton = addDrawableChild(Button.builder(Component.literal("Return to title"), b -> {
             if (returnAt == 0) returnAt = System.nanoTime() + RETURN_DELAY;
             updateCountdown();
         }).dimensions(x, height - 26, buttonWidth, 20).build());
@@ -63,7 +63,7 @@ public final class CreditScreen extends Screen {
         displayedSeconds = seconds;
         returnButton.active = false;
         String time = String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
-        returnButton.setMessage(Text.literal("Returning / Saindo " + time));
+        returnButton.setMessage(Component.literal("Returning / Saindo " + time));
     }
 
     @Override public void tick() {
@@ -75,14 +75,14 @@ public final class CreditScreen extends Screen {
             client.getAbuseReportContext().tryShowDraftScreen(client, this, () -> {
                 active = null;
                 returningToTitle = true;
-                client.disconnect(ClientWorld.QUITTING_MULTIPLAYER_TEXT);
+                client.disconnect(ClientLevel.QUITTING_MULTIPLAYER_TEXT);
             }, true);
         }
     }
 
     @Override public boolean shouldCloseOnEsc() { return false; }
 
-    @Override public boolean keyPressed(KeyInput key) {
+    @Override public boolean keyPressed(KeyEvent key) {
         if (returnAt == 0 && key.isEscape() && key.hasShift()) {
             active = null;
             close();
@@ -91,16 +91,16 @@ public final class CreditScreen extends Screen {
         return super.keyPressed(key);
     }
 
-    @Override public Text getNarratedTitle() {
-        return Text.literal("By DanielAtias. Keep the credits intact. Do not livestream with this mod or claim to be its author. "
+    @Override public Component getNarratedTitle() {
+        return Component.literal("By DanielAtias. Keep the credits intact. Do not livestream with this mod or claim to be its author. "
                 + "Por DanielAtias. Mantenha os créditos. Não transmita este mod ao vivo nem se passe pelo autor.");
     }
 
-    @Override public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    @Override public void renderBackground(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, width, height, 0xff101318);
     }
 
-    @Override public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+    @Override public void render(GuiGraphicsExtractor ctx, int mouseX, int mouseY, float delta) {
         int usable = Math.max(2, height - 36);
         int mid = 4 + usable / 2;
         int cardWidth = Math.max(1, Math.min(Math.min(width - 16, 600), (usable / 2 - 8) * CreditPixels.WIDTH / CreditPixels.SECTION));

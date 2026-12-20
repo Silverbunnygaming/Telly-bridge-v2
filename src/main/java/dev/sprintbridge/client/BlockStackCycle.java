@@ -2,16 +2,16 @@ package dev.sprintbridge.client;
 
 import java.util.Arrays;
 import java.util.concurrent.ThreadLocalRandom;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.BlockItem;
-import net.minecraft.item.Item;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 
 /** Select the next hotbar slot using the same local selection as the scroll wheel. */
 final class BlockStackCycle {
     private int slot = -1;
     private int switchAt, visitLeft;
-    private final Item[] items = new Item[PlayerInventory.getHotbarSize()];
+    private final Item[] items = new Item[Inventory.getHotbarSize()];
     private final int[] remaining = new int[items.length];
     private final long[] lastUse = new long[items.length];
 
@@ -21,7 +21,7 @@ final class BlockStackCycle {
         Arrays.fill(lastUse, -100);
     }
 
-    void placed(PlayerInventory inventory, long tick, boolean creative) {
+    void placed(Inventory inventory, long tick, boolean creative) {
         int selected = inventory.getSelectedSlot();
         if (slot == selected && visitLeft > 0) visitLeft--;
         if (!creative) remaining[selected] = Math.max(0, remaining[selected] - 1);
@@ -29,7 +29,7 @@ final class BlockStackCycle {
         update(inventory, tick);
     }
 
-    boolean update(PlayerInventory inventory, long tick) {
+    boolean update(Inventory inventory, long tick) {
         int selected = inventory.getSelectedSlot();
         for (int i = 0; i < items.length; i++) {
             ItemStack observed = inventory.getStack(i);

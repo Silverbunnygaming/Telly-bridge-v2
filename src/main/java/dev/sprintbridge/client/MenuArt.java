@@ -5,9 +5,9 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.HashMap;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gl.RenderPipelines;
-import net.minecraft.util.Identifier;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.resources.Identifier;
 
 final class MenuArt {
     private static final Identifier TEXT = Identifier.of("sprintbridge", "textures/gui/labels.png");
@@ -33,7 +33,7 @@ final class MenuArt {
         return r == null ? -1 : r.w / 4;
     }
 
-    static boolean label(DrawContext ctx, String text, int x, int y, int color) {
+    static boolean label(GuiGraphicsExtractor ctx, String text, int x, int y, int color) {
         Region r = LABELS.get(text);
         if (r == null) return false;
         ctx.drawTexture(RenderPipelines.GUI_TEXTURED, TEXT, x, y - 2, r.x, r.y, r.w / 4, r.h / 4,
@@ -41,7 +41,7 @@ final class MenuArt {
         return true;
     }
 
-    static void rounded(DrawContext ctx, int x, int y, int w, int h, int r, int color) {
+    static void rounded(GuiGraphicsExtractor ctx, int x, int y, int w, int h, int r, int color) {
         r = Math.min(r, Math.min(w, h) / 2);
         if (r <= 0) { ctx.fill(x, y, x + w, y + h, color); return; }
         ctx.fill(x + r, y, x + w - r, y + h, color);

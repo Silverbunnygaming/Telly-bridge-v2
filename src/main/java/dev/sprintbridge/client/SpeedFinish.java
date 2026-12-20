@@ -1,25 +1,25 @@
 package dev.sprintbridge.client;
 
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
 
 
 /** Predict visible block faces using ordinary movement before committing the next input. */
 final class SpeedFinish {
     record Window(float low, float high) {}
     private final BridgeAim aim;
-    private final Vec3d[] eyes;
-    private final Box[] bodies;
-    private final Vec3d heading;
+    private final Vec3[] eyes;
+    private final AABB[] bodies;
+    private final Vec3 heading;
     private final int touchdown;
     private final double reach;
     private final float sightFraction, preferredDip, incomingPitch;
 
-    SpeedFinish(BridgeAim aim, ClientPlayerEntity player, float yaw, int coastTicks, int coastDelay, int lateCoast, int brakeTicks, int sign,
-                float sightFraction, float preferredDip, Vec3d[] turningInputs) {
+    SpeedFinish(BridgeAim aim, LocalPlayer player, float yaw, int coastTicks, int coastDelay, int lateCoast, int brakeTicks, int sign,
+                float sightFraction, float preferredDip, Vec3[] turningInputs) {
         this.aim = aim;
         this.sightFraction = sightFraction;
         this.preferredDip = preferredDip;
@@ -27,30 +27,30 @@ final class SpeedFinish {
         reach = player.getBlockInteractionRange();
         heading = player.getRotationVector(0, yaw);
         touchdown = player.isOnGround() ? 0 : FlatBridge.ticksToFloor(player, aim.ledge().getY() + 2);
-        eyes = new Vec3d[touchdown + 4];
-        bodies = new Box[eyes.length];
-        Vec3d diagonal = player.getRotationVector(0, yaw + 180 - sign * 45);
+        eyes = new Vec3[touchdown + 4];
+        bodies = new AABB[eyes.length];
+        Vec3 diagonal = player.getRotationVector(0, yaw + 180 - sign * 45);
         eyes[0] = player.getEyePos();
         bodies[0] = player.getBoundingBox();
-        Vec3d velocity = player.getVelocity();
+        Vec3 velocity = player.getVelocity();
         for (int t = 1; t < eyes.length; t++) {
             double acceleration = t > touchdown ? 0.098 : .0196;
-            Vec3d input = heading.negate();
+            Vec3 input = heading.negate();
             if (t <= brakeTicks) input = input.add(heading.z * sign, 0, -heading.x * sign).normalize();
             if (t <= touchdown && (t > coastDelay && t <= coastDelay + coastTicks || t > touchdown - lateCoast)) acceleration = 0;
-            Vec3d movement = turningInputs != null && t <= turningInputs.length && acceleration != 0 && t <= touchdown
+            Vec3 movement = turningInputs != null && t <= turningInputs.length && acceleration != 0 && t <= touchdown
                     ? turningInputs[t - 1] : input.multiply(acceleration);
             // A press is consumed before movement. From the first Classic use
             // onward the entire placement phase holds the mirrored diagonal.
             if (turningInputs != null && t >= turningInputs.length)
                 movement = diagonal.multiply(t > touchdown ? .098 : .0196);
-            if (t <= touchdown && t > touchdown - lateCoast) movement = Vec3d.ZERO;
-            Vec3d step = velocity.add(movement);
-            if (t >= touchdown) step = new Vec3d(step.x, aim.ledge().getY() + 2 - bodies[t-1].minY, step.z);
+            if (t <= touchdown && t > touchdown - lateCoast) movement = Vec3.ZERO;
+            Vec3 step = velocity.add(movement);
+            if (t >= touchdown) step = new Vec3(step.x, aim.ledge().getY() + 2 - bodies[t-1].minY, step.z);
             eyes[t] = eyes[t-1].add(step);
             bodies[t] = bodies[t-1].offset(step);
             double drag = t > touchdown ? 0.546 : 0.91;
-            velocity = new Vec3d(step.x * drag, (step.y - 0.08) * 0.98, step.z * drag);
+            velocity = new Vec3(step.x * drag, (step.y - 0.08) * 0.98, step.z * drag);
         }
     }
 
@@ -58,7 +58,7 @@ final class SpeedFinish {
     // Check both axes on the touchdown block using the preceding footprint.
     boolean hasLandingFooting() {
         if (touchdown == 0) return true;
-        Box body = bodies[touchdown - 1];
+        AABB body = bodies[touchdown - 1];
         BlockPos cap = aim.speedFace(3).destination();
         double x = Math.min(body.maxX, cap.getX()+1) - Math.max(body.minX, cap.getX());
         double z = Math.min(body.maxZ, cap.getZ()+1) - Math.max(body.minZ, cap.getZ());
@@ -66,15 +66,15 @@ final class SpeedFinish {
     }
 
     double landingAdvance() {
-        return bodies[touchdown].getCenter().subtract(Vec3d.ofCenter(aim.ledge())).dotProduct(aim.outward().getDoubleVector());
+        return bodies[touchdown].getCenter().subtract(Vec3.ofCenter(aim.ledge())).dotProduct(aim.outward().getDoubleVector());
     }
 
     int ticksToLanding() { return touchdown; }
 
     double sideExitCost(int sign, boolean centered) {
-        Vec3d row = aim.outward().getDoubleVector();
-        Vec3d side = new Vec3d(-row.z * sign, 0, row.x * sign);
-        Vec3d relative = bodies[touchdown].getCenter().subtract(Vec3d.ofCenter(aim.ledge()));
+        Vec3 row = aim.outward().getDoubleVector();
+        Vec3 side = new Vec3(-row.z * sign, 0, row.x * sign);
+        Vec3 relative = bodies[touchdown].getCenter().subtract(Vec3.ofCenter(aim.ledge()));
         double velocity = touchdown == 0 ? 0 : .91 * eyes[touchdown].subtract(eyes[touchdown - 1]).dotProduct(side);
         double exit = relative.dotProduct(side) + 3 * velocity;
         if (centered) return .12 * Math.abs(exit) + 2 * Math.max(0, Math.abs(exit) - .25);
@@ -167,7 +167,7 @@ final class SpeedFinish {
             Window[][] ranges = new Window[order.length][span];
             for (int i = 0; i < order.length; i++) {
                 BridgeAim.Face face = aim.speedFace(order[i]);
-                Box block = new Box(face.destination());
+                AABB block = new AABB(face.destination());
                 for (int j = i; j <= span - order.length + i; j++) {
                     int tick = start + j;
                     if (!bodies[tick].expand(.015, 0, .015).intersects(block))
@@ -358,7 +358,7 @@ final class SpeedFinish {
         Window[][] faces = new Window[4][end + 1];
         for (int i = 0; i < faces.length; i++) {
             BridgeAim.Face face = aim.recoveryFace(i, rise);
-            Box block = new Box(face.destination());
+            AABB block = new AABB(face.destination());
             for (int tick = start + i; tick <= end - (3 - i); tick++) {
                 if (!bodies[tick].expand(.015, 0, .015).intersects(block))
                     faces[i][tick] = window(aim, face, eyes[tick], heading, reach, .07, .07);
@@ -425,7 +425,7 @@ final class SpeedFinish {
         Window[][] windows = new Window[order.length][limit];
         for (int index = 0; index < order.length; index++) {
             var face = aim.speedFace(order[index]);
-            Box block = new Box(face.destination());
+            AABB block = new AABB(face.destination());
             // Reserve a different tick for every earlier and later placement.
             boolean reachable = false;
             int lastTick = limit - (order.length - index);
@@ -535,26 +535,26 @@ final class SpeedFinish {
         return t * (6 + (1-ease)*t*(20*t - 12));
     }
 
-    private boolean supports(Box body, BlockPos pos) {
+    private boolean supports(AABB body, BlockPos pos) {
         return pos.getY() == aim.ledge().getY() + 1 && body.maxX > pos.getX() && body.minX < pos.getX() + 1
                 && body.maxZ > pos.getZ() && body.minZ < pos.getZ() + 1;
     }
 
-    private Window window(BridgeAim.Face face, Vec3d eye) {
+    private Window window(BridgeAim.Face face, Vec3 eye) {
         return window(face, eye, .035);
     }
 
-    private Window window(BridgeAim.Face face, Vec3d eye, double inset) {
+    private Window window(BridgeAim.Face face, Vec3 eye, double inset) {
         return window(aim, face, eye, heading, reach, inset);
     }
 
-    static Window window(BridgeAim aim, BridgeAim.Face face, Vec3d eye, Vec3d heading, double reach, double inset) {
+    static Window window(BridgeAim aim, BridgeAim.Face face, Vec3 eye, Vec3 heading, double reach, double inset) {
         return window(aim, face, eye, heading, reach, inset, .02);
     }
 
-    static Window window(BridgeAim aim, BridgeAim.Face face, Vec3d eye, Vec3d heading, double reach, double inset, double sideInset) {
-        Vec3d outward = aim.outward().getDoubleVector();
-        Vec3d front = Vec3d.ofCenter(face.anchor()).add(outward.multiply(0.5));
+    static Window window(BridgeAim aim, BridgeAim.Face face, Vec3 eye, Vec3 heading, double reach, double inset, double sideInset) {
+        Vec3 outward = aim.outward().getDoubleVector();
+        Vec3 front = Vec3.ofCenter(face.anchor()).add(outward.multiply(0.5));
         double toward = -heading.dotProduct(outward);
         double run = eye.subtract(front).dotProduct(outward) / toward;
         boolean top = face.side() == Direction.UP;

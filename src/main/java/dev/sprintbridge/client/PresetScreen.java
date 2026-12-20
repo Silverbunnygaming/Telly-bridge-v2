@@ -2,22 +2,22 @@ package dev.sprintbridge.client;
 
 import java.io.IOException;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
-import net.minecraft.client.gui.widget.TextFieldWidget;
-import net.minecraft.text.Text;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.network.chat.Component;
 
 final class PresetScreen extends Screen {
     private final Screen parent;
     private PresetBook book;
     private String selection, status = "";
-    private TextFieldWidget name;
-    private ButtonWidget selected, save, load, rename;
+    private EditBox name;
+    private Button selected, save, load, rename;
     private int mid, top;
 
     PresetScreen(Screen parent) {
-        super(Text.literal("Speed Telly presets"));
+        super(Component.literal("Speed Telly presets"));
         this.parent = parent;
         try {
             book = new PresetBook(FabricLoader.getInstance().getConfigDir().resolve("speed-telly-presets.json"));
@@ -39,7 +39,7 @@ final class PresetScreen extends Screen {
             status = "";
             refresh();
         });
-        name = addDrawableChild(new TextFieldWidget(textRenderer, left, top + 70, 234, 20, Text.literal("Preset name")));
+        name = addDrawableChild(new EditBox(textRenderer, left, top + 70, 234, 20, Component.literal("Preset name")));
         name.setMaxLength(40);
         name.setText(selection == null ? "" : selection);
         save = button(left, 97, 76, "Save new", () -> edit(false));
@@ -50,17 +50,17 @@ final class PresetScreen extends Screen {
         refresh();
     }
 
-    private ButtonWidget button(int x, int y, int w, String text, Runnable action) {
-        return addDrawableChild(ButtonWidget.builder(Text.literal(text), b -> action.run()).dimensions(x, top + y, w, 20).build());
+    private Button button(int x, int y, int w, String text, Runnable action) {
+        return addDrawableChild(Button.builder(Component.literal(text), b -> action.run()).dimensions(x, top + y, w, 20).build());
     }
 
     private void refresh() {
         selected.active = book != null && !book.names().isEmpty();
-        selected.setMessage(Text.literal(selection == null ? "No saved presets" : "Selected: " + selection));
+        selected.setMessage(Component.literal(selection == null ? "No saved presets" : "Selected: " + selection));
         String input = name.getText().strip();
         boolean valid = book != null && PresetBook.validName(input);
         boolean same = input.equals(selection);
-        save.setMessage(Text.literal(same ? "Update" : "Save new"));
+        save.setMessage(Component.literal(same ? "Update" : "Save new"));
         save.active = valid && (same || book.get(input) == null);
         rename.active = valid && selection != null && book.get(input) == null;
         load.active = selection != null;
@@ -82,7 +82,7 @@ final class PresetScreen extends Screen {
 
     @Override public void close() { client.setScreen(parent); }
 
-    @Override public void render(DrawContext ctx, int mx, int my, float delta) {
+    @Override public void render(GuiGraphicsExtractor ctx, int mx, int my, float delta) {
         MenuArt.rounded(ctx, mid - 128, top, 256, 177, 8, 0xffeeeeee);
         MenuArt.rounded(ctx, mid - 127, top + 1, 254, 175, 7, 0xff111214);
         ctx.drawCenteredTextWithShadow(textRenderer, title, mid, top + 10, 0xffffffff);

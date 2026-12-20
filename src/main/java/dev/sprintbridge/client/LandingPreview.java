@@ -1,14 +1,14 @@
 package dev.sprintbridge.client;
 
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.HitResult;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Box;
-import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.RaycastContext;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.core.Direction;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.ClipContext;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -16,7 +16,7 @@ import java.util.List;
 
 /** Read-only full-block preview. Every real placement still goes through the use key. */
 final class LandingPreview {
-    private static final List<Box> FULL_CUBE = List.of(new Box(0, 0, 0, 1, 1, 1));
+    private static final List<AABB> FULL_CUBE = List.of(new AABB(0, 0, 0, 1, 1, 1));
     private static final double[] FACE_HEIGHTS = {0.25, 0.05, 0.45, 0.15, 0.35, 0.01, 0.49, 0.10, 0.20, 0.30, 0.40, 0.025, 0.475};
 
     record Tap(BlockHitResult hit, BlockPos destination, double margin, boolean keepYaw) {}
@@ -24,22 +24,22 @@ final class LandingPreview {
     private static final double NORMAL_RISE = 10;
     private static final double EMERGENCY_RISE = 8;
 
-    private final ClientWorld world;
-    private final ClientPlayerEntity player;
-    private final Vec3d back;
-    private final Vec3d straightInput, diagonalInput, side;
+    private final ClientLevel world;
+    private final LocalPlayer player;
+    private final Vec3 back;
+    private final Vec3 straightInput, diagonalInput, side;
     private final double reach;
     private final int raisedBlockY;
     private final boolean allowSixth;
     private final float returnArc;
 
-    LandingPreview(ClientWorld world, ClientPlayerEntity player, Vec3d back, int takeoffBlockY, boolean allowSixth, float returnArc) {
+    LandingPreview(ClientLevel world, LocalPlayer player, Vec3 back, int takeoffBlockY, boolean allowSixth, float returnArc) {
         this.world = world;
         this.player = player;
         this.back = back;
         this.allowSixth = allowSixth;
         this.returnArc = returnArc;
-        side = new Vec3d(back.z, 0, -back.x).multiply(Math.signum(returnArc));
+        side = new Vec3(back.z, 0, -back.x).multiply(Math.signum(returnArc));
         straightInput = back.multiply(-0.0196);
         diagonalInput = side.subtract(back).multiply(0.0196 / Math.sqrt(2));
         reach = player.getBlockInteractionRange();
@@ -49,18 +49,18 @@ final class LandingPreview {
     record Touchdown(double advanceFromCenter, int ticks) {}
 
     Touchdown touchdown(BlockPos origin) {
-        Vec3d position = player.getBoundingBox().getCenter();
-        Vec3d velocity = player.getVelocity();
+        Vec3 position = player.getBoundingBox().getCenter();
+        Vec3 velocity = player.getVelocity();
         double feet = player.getY();
         int ticks = 0;
         do {
-            Vec3d move = velocity.add(straightInput);
+            Vec3 move = velocity.add(straightInput);
             position = position.add(move);
             feet += move.y;
             velocity = drag(move);
             ticks++;
         } while ((velocity.y >= 0 || feet > raisedBlockY + 1) && ticks < 14);
-        Vec3d offset = position.subtract(Vec3d.ofCenter(origin));
+        Vec3 offset = position.subtract(Vec3.ofCenter(origin));
         return new Touchdown(-offset.dotProduct(back), ticks);
     }
 
@@ -72,7 +72,7 @@ final class LandingPreview {
         requested = Math.max(0, Math.min(Math.min(3, touchdown.ticks), requested));
         // A diagonal key also produces real sideways movement. Leave room for the drift
         // that persists after the key comes up, especially on a one-block-wide ledge.
-        double drift = player.getBoundingBox().getCenter().subtract(Vec3d.ofCenter(origin)).dotProduct(side)
+        double drift = player.getBoundingBox().getCenter().subtract(Vec3.ofCenter(origin)).dotProduct(side)
                 + player.getVelocity().dotProduct(side) / (1 - 0.91);
         int room = (int) Math.floor((0.45 - drift) / (0.0196 / Math.sqrt(2) / (1 - 0.91)));
         return Math.max(0, Math.min(requested, room));
@@ -96,7 +96,7 @@ final class LandingPreview {
         for (double height : FACE_HEIGHTS) {
             double rise = player.getEyeY() - face.getBlockPos().getY() - height;
             double radians = Math.atan2(rise, horizontal);
-            Vec3d ray = back.multiply(Math.cos(radians)).add(0, -Math.sin(radians), 0).multiply(reach);
+            Vec3 ray = back.multiply(Math.cos(radians)).add(0, -Math.sin(radians), 0).multiply(reach);
             double score = trace(ray, List.of(), true, brakeTicks);
             if (score > best) {
                 best = score;
@@ -118,24 +118,24 @@ final class LandingPreview {
         return trial.equals(original) && newScore >= oldScore ? varied : plan.pitch();
     }
 
-    private Vec3d pitchRay(float pitch) {
+    private Vec3 pitchRay(float pitch) {
         double radians = Math.toRadians(pitch);
         return back.multiply(Math.cos(radians)).add(0, -Math.sin(radians), 0).multiply(reach);
     }
 
     Tap liveTap(Collection<BlockPos> placed) {
-        Vec3d ray = player.getRotationVec(1).multiply(reach);
+        Vec3 ray = player.getRotationVec(1).multiply(reach);
         if (trace(ray, placed, false, 0) >= EMERGENCY_RISE) return null;
         return findTap(player.getEyePos(), player.getBoundingBox(), player.getVelocity(), placed, List.of());
     }
 
-    private double trace(Vec3d ray, Collection<BlockPos> existing, boolean testTap, int brakeTicks) {
+    private double trace(Vec3 ray, Collection<BlockPos> existing, boolean testTap, int brakeTicks) {
         return trace(ray, existing, testTap, brakeTicks, new ArrayList<>());
     }
 
-    private double trace(Vec3d ray, Collection<BlockPos> existing, boolean testTap, int brakeTicks, List<BlockPos> added) {
-        Box body = player.getBoundingBox();
-        Vec3d eye = player.getEyePos(), velocity = player.getVelocity();
+    private double trace(Vec3 ray, Collection<BlockPos> existing, boolean testTap, int brakeTicks, List<BlockPos> added) {
+        AABB body = player.getBoundingBox();
+        Vec3 eye = player.getEyePos(), velocity = player.getVelocity();
         List<BlockPos> supports = new ArrayList<>(existing);
         Tap correction = null;
         for (int tick = 0; tick < 16; tick++) {
@@ -146,13 +146,13 @@ final class LandingPreview {
             if ((allowSixth || supports.size() < 5) && hit.getType() == HitResult.Type.BLOCK) {
                 BlockPos next = hit.getBlockPos().offset(hit.getSide());
                 if (!supports.contains(next) && world.getBlockState(next).isReplaceable()
-                        && !body.intersects(new Box(next))) {
+                        && !body.intersects(new AABB(next))) {
                     added.add(next);
                     supports.add(next);
                 }
             }
-            Vec3d move = velocity.add(tick < brakeTicks ? diagonalInput : straightInput);
-            Box nextBody = body.offset(move);
+            Vec3 move = velocity.add(tick < brakeTicks ? diagonalInput : straightInput);
+            AABB nextBody = body.offset(move);
             double best = Double.NEGATIVE_INFINITY;
             for (BlockPos block : supports) {
                 if (touchesOnDescent(body, nextBody, block)) {
@@ -175,12 +175,12 @@ final class LandingPreview {
         return correction == null ? normal : Math.max(normal, EMERGENCY_RISE + correction.margin);
     }
 
-    private BlockHitResult pick(Vec3d eye, Vec3d end, Collection<BlockPos> virtual) {
-        BlockHitResult closest = world.raycast(new RaycastContext(eye, end,
-                RaycastContext.ShapeType.OUTLINE, RaycastContext.FluidHandling.NONE, player));
+    private BlockHitResult pick(Vec3 eye, Vec3 end, Collection<BlockPos> virtual) {
+        BlockHitResult closest = world.raycast(new ClipContext(eye, end,
+                ClipContext.ShapeType.OUTLINE, ClipContext.FluidHandling.NONE, player));
         double distance = eye.squaredDistanceTo(closest.getPos());
         for (BlockPos pos : virtual) {
-            BlockHitResult hit = Box.raycast(FULL_CUBE, eye, end, pos);
+            BlockHitResult hit = AABB.raycast(FULL_CUBE, eye, end, pos);
             if (hit != null && eye.squaredDistanceTo(hit.getPos()) < distance) {
                 closest = hit;
                 distance = eye.squaredDistanceTo(hit.getPos());
@@ -189,13 +189,13 @@ final class LandingPreview {
         return closest;
     }
 
-    private Tap findTap(Vec3d eye, Box body, Vec3d velocity, Collection<BlockPos> placed,
+    private Tap findTap(Vec3 eye, AABB body, Vec3 velocity, Collection<BlockPos> placed,
                         Collection<BlockPos> virtual) {
-        Box landing = body;
-        Box after = body;
+        AABB landing = body;
+        AABB after = body;
         // The destination must support the feet on the descending part of this jump.
         for (int t = 0; t < 14; t++) {
-            Vec3d move = velocity.add(straightInput);
+            Vec3 move = velocity.add(straightInput);
             after = landing.offset(move);
             if (move.y < 0 && after.minY <= raisedBlockY + 1) break;
             velocity = drag(move);
@@ -207,20 +207,20 @@ final class LandingPreview {
                 BlockPos dest = base.offset(side);
                 if (dest.getY() != raisedBlockY || !touchesOnDescent(landing, after, dest)
                         || placed.contains(dest) || !world.getBlockState(dest).isReplaceable()
-                        || body.intersects(new Box(dest))) continue;
+                        || body.intersects(new AABB(dest))) continue;
                 double margin = landingMargin(after, dest);
                 if (best != null && margin <= best.margin) continue;
-                Vec3d center = Vec3d.ofCenter(base).add(side.getDoubleVector().multiply(0.5));
+                Vec3 center = Vec3.ofCenter(base).add(side.getDoubleVector().multiply(0.5));
                 // Prefer a pitch-only correction. The center of a face can lie on
                 // the other side of the yaw boundary even when its surface is directly below.
-                Vec3d offset = center.subtract(eye);
+                Vec3 offset = center.subtract(eye);
                 double distance = switch (side.getAxis()) {
                     case X -> offset.x / back.x;
                     case Z -> offset.z / back.z;
                     case Y -> Math.max(0.001, offset.dotProduct(back));
                 };
                 if (distance > 0 && distance <= reach) {
-                    Vec3d alongHeading = new Vec3d(back.x * distance, offset.y, back.z * distance);
+                    Vec3 alongHeading = new Vec3(back.x * distance, offset.y, back.z * distance);
                     BlockHitResult hit = tapHit(eye, alongHeading, base, side, virtual);
                     if (hit != null) {
                         best = new Tap(hit, dest, margin, true);
@@ -238,7 +238,7 @@ final class LandingPreview {
         return best;
     }
 
-    private BlockHitResult tapHit(Vec3d eye, Vec3d delta, BlockPos base, Direction side,
+    private BlockHitResult tapHit(Vec3 eye, Vec3 delta, BlockPos base, Direction side,
                                   Collection<BlockPos> virtual) {
         if (delta.y >= 0 || delta.lengthSquared() > reach * reach) return null;
         BlockHitResult hit = pick(eye, eye.add(delta.normalize().multiply(reach)), virtual);
@@ -246,18 +246,18 @@ final class LandingPreview {
                 && hit.getSide() == side ? hit : null;
     }
 
-    private static Vec3d drag(Vec3d move) {
-        return new Vec3d(move.x * 0.91, (move.y - 0.08) * 0.98, move.z * 0.91);
+    private static Vec3 drag(Vec3 move) {
+        return new Vec3(move.x * 0.91, (move.y - 0.08) * 0.98, move.z * 0.91);
     }
 
-    private static boolean touchesOnDescent(Box before, Box after, BlockPos pos) {
+    private static boolean touchesOnDescent(AABB before, AABB after, BlockPos pos) {
         return after.minY < before.minY && before.minY >= pos.getY() + 1 && after.minY <= pos.getY() + 1
                 && before.maxX > pos.getX() && before.minX < pos.getX() + 1
                 && before.maxZ > pos.getZ() && before.minZ < pos.getZ() + 1;
     }
 
-    private double landingMargin(Box after, BlockPos pos) {
-        Vec3d center = after.getCenter();
+    private double landingMargin(AABB after, BlockPos pos) {
+        Vec3 center = after.getCenter();
         return (center.x - pos.getX() - 0.5) * back.x + (center.z - pos.getZ() - 0.5) * back.z;
     }
 }

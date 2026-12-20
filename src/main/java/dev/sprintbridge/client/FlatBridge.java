@@ -1,8 +1,8 @@
 package dev.sprintbridge.client;
 
-import net.minecraft.client.network.ClientPlayerEntity;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.phys.Vec3;
 
 /** A straight row of side-face placements. Each click is checked against the real crosshair. */
 final class FlatBridge {
@@ -12,24 +12,24 @@ final class FlatBridge {
 
     BlockPos block(int index) { return aim.ledge().offset(aim.outward(), index); }
 
-    static boolean canReachFive(ClientPlayerEntity player, OpeningLedge ledge) {
+    static boolean canReachFive(LocalPlayer player, OpeningLedge ledge) {
         // Upper bound before the placement turn. The fitted stroke checks
         // again with the real approach speed before committing any clicks.
         return fiveAdvance(player, ledge) - 4.5 >= FlatStrokePlanner.FIVE_FLAT_THRESHOLD;
     }
 
-    private static double fiveAdvance(ClientPlayerEntity player, OpeningLedge ledge) {
-        Vec3d outward = ledge.outward().getDoubleVector();
-        Vec3d facing = player.getRotationVector(0, player.getYaw());
-        Vec3d start = player.getEntityPos().subtract(Vec3d.ofCenter(ledge.ledge()));
+    private static double fiveAdvance(LocalPlayer player, OpeningLedge ledge) {
+        Vec3 outward = ledge.outward().getDoubleVector();
+        Vec3 facing = player.getRotationVector(0, player.getYaw());
+        Vec3 start = player.getEntityPos().subtract(Vec3.ofCenter(ledge.ledge()));
         double alignment = facing.dotProduct(outward);
         if (alignment < 0.94 || player.getVelocity().dotProduct(outward) <= 0) return 0;
 
         // Predict the powered sprint jump from the actual launch position. The first
         // move uses ground friction, then the remaining moves use air acceleration.
-        Vec3d move = player.getVelocity().add(facing.multiply(0.2 + 0.1274));
-        Vec3d travel = start.add(move);
-        Vec3d velocity = move.multiply(0.546);
+        Vec3 move = player.getVelocity().add(facing.multiply(0.2 + 0.1274));
+        Vec3 travel = start.add(move);
+        Vec3 velocity = move.multiply(0.546);
         double feet = player.getY() + 0.42;
         double rise = (0.42 - 0.08) * 0.98;
         double floor = ledge.ledge().getY() + 1;
@@ -47,7 +47,7 @@ final class FlatBridge {
         return Math.abs(lateral) <= 0.55 ? travel.dotProduct(outward) : 0;
     }
 
-    static int ticksToFloor(ClientPlayerEntity player, int floorY) {
+    static int ticksToFloor(LocalPlayer player, int floorY) {
         double y = player.getY(), v = player.getVelocity().y;
         for (int tick = 1; tick <= 20; tick++) {
             y += v;
@@ -60,14 +60,14 @@ final class FlatBridge {
     // Choose a vanilla sprint diagonal during the early ascent of a chained flat.
     // A small reduction here avoids releasing S close to touchdown, after most of
     // the opportunity to recover that speed has passed.
-    int sprintStrafe(ClientPlayerEntity player, double target) {
+    int sprintStrafe(LocalPlayer player, double target) {
         if (!(target >= .465) || !player.isSprinting()) return 0;
         int ticks = ticksToFloor(player, block(4).getY() + 1);
         if (ticks < 8 || ticks > 11) return 0;
-        Vec3d along = aim.outward().getDoubleVector(), across = new Vec3d(-along.z, 0, along.x);
-        Vec3d position = player.getEntityPos().subtract(Vec3d.ofCenter(block(4)));
+        Vec3 along = aim.outward().getDoubleVector(), across = new Vec3(-along.z, 0, along.x);
+        Vec3 position = player.getEntityPos().subtract(Vec3.ofCenter(block(4)));
         double carry = (1 - Math.pow(.91, ticks)) / .09;
-        Vec3d projected = position.add(player.getVelocity().multiply(carry));
+        Vec3 projected = position.add(player.getVelocity().multiply(carry));
         double edge = projected.dotProduct(along) - .5;
         double lane = projected.dotProduct(across);
         double travel = 0;
@@ -77,11 +77,11 @@ final class FlatBridge {
             edge += input * travel;
         }
         if (edge <= target + .012) return 0;
-        Vec3d straight = player.getRotationVector(0, player.getYaw());
+        Vec3 straight = player.getRotationVector(0, player.getYaw());
         int best = 0;
         double bestCost = Math.abs(edge - target) + .12 * Math.abs(lane);
         for (int side = -1; side <= 1; side += 2) {
-            Vec3d delta = player.getRotationVector(0, player.getYaw() + side * 45).subtract(straight).multiply(.02548 * carry);
+            Vec3 delta = player.getRotationVector(0, player.getYaw() + side * 45).subtract(straight).multiply(.02548 * carry);
             double nextLane = lane + delta.dotProduct(across);
             if (Math.abs(nextLane) > Math.max(.19, Math.abs(lane) - .025)) continue;
             double cost = Math.abs(edge + delta.dotProduct(along) - target) + .12 * Math.abs(nextLane);
@@ -97,24 +97,24 @@ final class FlatBridge {
         return Math.abs(atTouchdown - target) + 16 * Math.max(0, beforeTouchdown - limit);
     }
 
-    boolean wouldOvershoot(ClientPlayerEntity player, int ticks, double target, boolean consecutive) {
+    boolean wouldOvershoot(LocalPlayer player, int ticks, double target, boolean consecutive) {
         return wouldOvershoot(player, ticks, target, consecutive, 4);
     }
 
-    boolean wouldOvershoot(ClientPlayerEntity player, int ticks, double target, boolean consecutive, int blocks) {
-        Vec3d position = player.getEyePos(), velocity = player.getVelocity();
-        Vec3d beforeLanding = position;
+    boolean wouldOvershoot(LocalPlayer player, int ticks, double target, boolean consecutive, int blocks) {
+        Vec3 position = player.getEyePos(), velocity = player.getVelocity();
+        Vec3 beforeLanding = position;
         for (int t = ticks; t > 0; t--) {
             if (t == 1) beforeLanding = position;
             // At the start of the placement turn W gives way to strafe/back.
             // Forecast the shorter sprint window before deciding to release W.
             boolean sprint = Double.isFinite(target) ? t > 7 : t > 4 || t == 1;
             double acceleration = sprint ? .02548 : .0196;
-            Vec3d step = velocity.subtract(aim.back().multiply(acceleration));
+            Vec3 step = velocity.subtract(aim.back().multiply(acceleration));
             position = position.add(step);
             velocity = step.multiply(0.91);
         }
-        Vec3d front = Vec3d.ofCenter(block(blocks)).add(aim.outward().getDoubleVector().multiply(0.5));
+        Vec3 front = Vec3.ofCenter(block(blocks)).add(aim.outward().getDoubleVector().multiply(0.5));
         // Let the feet approach the edge, keeping a strip of the footprint on the block.
         double safeOverhang = player.getWidth() / 2.0 - .07;
         double powered = position.subtract(front).dotProduct(aim.outward().getDoubleVector());
