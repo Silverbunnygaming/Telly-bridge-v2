@@ -15,7 +15,7 @@ final class ContributorScreen extends Screen {
     }
 
     @Override protected void init() {
-        addRenderableWidget(Button.builder(Component.translatable("gui.back"), button -> close())
+        addRenderableWidget(Button.builder(Component.translatable("gui.back"), button -> onClose())
                 .bounds(width / 2 - 65, height - 30, 130, 20).build());
     }
 

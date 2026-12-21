@@ -59,9 +59,13 @@ public final class SpeedTellyScreen extends Screen {
             }
         });
         turnAmountField.setMaxLength(3);
-        turnAmountField.setFilter(s -> s.isEmpty() || s.matches("[0-9]{1,3}") && Integer.parseInt(s) <= 100);
         turnAmountField.setValue(Integer.toString(percent));
         turnAmountField.setResponder(s -> {
+            if (!(s.isEmpty() || s.matches("[0-9]{1,3}") && Integer.parseInt(s) <= 100)) {
+                // 26.2 EditBox has no input filter: reject invalid text by restoring the last valid value.
+                turnAmountField.setValue(Integer.toString(SprintBridge.settings().turnWhilePlacing()));
+                return;
+            }
             if (!s.isEmpty()) slider.typeAmount(Integer.parseInt(s));
         });
     }

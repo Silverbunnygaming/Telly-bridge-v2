@@ -49,4 +49,5 @@ final class OffsetScreen extends Screen implements OffsetLayout.View {
         super.extractRenderState(ctx,mx,my,dt);
     }
     @Override public void onClose() { minecraft.gui.setScreen(parent); }
+    @Override public void close() { onClose(); }
 }

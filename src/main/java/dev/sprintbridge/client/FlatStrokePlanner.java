@@ -472,7 +472,7 @@ final class FlatStrokePlanner {
                 if (partialFace) {
                     // A stair's upper and lower risers can both face us with a tread
                     // between them. A midpoint spanning both can hit the tread.
-                    double plane = hit.getPos().dot(normal);
+                    double plane = hit.getLocation().dot(normal);
                     if (n != previousHeight + 1 || Math.abs(plane - previousPlane) > 1e-5) {
                         low = 90;
                         high = -90;

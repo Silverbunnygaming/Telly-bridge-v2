@@ -45,13 +45,13 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
     }
 
     static boolean partial(net.minecraft.world.level.Level world, LocalPlayer player, BlockPos pos) {
-        return !Block.isShapeFullCube(world.getBlockState(pos).getOutlineShape(world, pos, CollisionContext.of(player)));
+        return !Block.isShapeFullBlock(world.getBlockState(pos).getShape(world, pos, CollisionContext.of(player)));
     }
 
     private static final double CARPET_HEIGHT = 1.0 / 16;
 
     private static boolean carpet(ClientLevel world, BlockPos pos) {
-        return world.getBlockState(pos).isIn(net.minecraft.tags.BlockTags.WOOL_CARPETS);
+        return world.getBlockState(pos).is(net.minecraft.tags.BlockTags.WOOL_CARPETS);
     }
 
     // Carpet changes the feet height, but the bridge attaches to the side of its support.
@@ -294,7 +294,7 @@ record OpeningLedge(BlockPos ledge, Direction outward) {
 
     static boolean bottomSlab(net.minecraft.world.level.Level world, BlockPos pos) {
         var state = world.getBlockState(pos);
-        return state.getBlock() instanceof SlabBlock && state.get(SlabBlock.TYPE) == SlabType.BOTTOM;
+        return state.getBlock() instanceof SlabBlock && state.getValue(SlabBlock.TYPE) == SlabType.BOTTOM;
     }
 
     /** Project the airborne footprint through the actual collision shapes, including overhead blocks. */

@@ -61,7 +61,7 @@ record BridgeAim(BlockPos ledge, Direction outward, Vec3 back) {
     Face recoveryFace(int index, int rise) {
         if (index < rise) return flatFace(index);
         if (index == rise) return new Face(ledge.relative(outward, rise), Direction.UP);
-        return new Face(ledge.relative(outward, index - 1).up(), outward);
+        return new Face(ledge.relative(outward, index - 1).above(), outward);
     }
 
     Face fourBlockExtension() {
