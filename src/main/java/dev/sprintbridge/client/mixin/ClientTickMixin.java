@@ -17,12 +17,12 @@ abstract class ClientTickMixin {
         SprintBridge.tickLook();
     }
 
-    @Inject(method = "handleInputEvents", at = @At("HEAD"))
+    @Inject(method = "handleKeybinds", at = @At("HEAD"))
     private void sprintbridge$queueUse(CallbackInfo ci) {
         SprintBridge.queueUse((Minecraft) (Object) this);
     }
 
-    @Inject(method = "handleInputEvents", at = @At("RETURN"))
+    @Inject(method = "handleKeybinds", at = @At("RETURN"))
     private void sprintbridge$observeUse(CallbackInfo ci) {
         SprintBridge.finishUse((Minecraft) (Object) this);
     }

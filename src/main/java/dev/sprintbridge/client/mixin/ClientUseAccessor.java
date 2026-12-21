@@ -6,6 +6,6 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(Minecraft.class)
 public interface ClientUseAccessor {
-    @Invoker("doItemUse")
+    @Invoker("startUseItem")
     void sprintbridge$use();
 }

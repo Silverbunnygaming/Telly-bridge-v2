@@ -7,6 +7,6 @@ import org.spongepowered.asm.mixin.gen.Invoker;
 
 @Mixin(MouseHandler.class)
 public interface MouseButtonAccessor {
-    @Invoker("onMouseButton")
+    @Invoker("onButton")
     void sprintbridge$mouseButton(long window, MouseButtonInfo input, int action);
 }

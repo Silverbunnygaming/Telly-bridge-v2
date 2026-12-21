@@ -12,13 +12,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(MouseHandler.class)
 abstract class MouseMixin {
-    @Inject(method = "tick", at = @At("RETURN"))
+    @Inject(method = "handleAccumulatedMovement", at = @At("RETURN"))
     private void sprintbridge$sampleTurn(CallbackInfo ci) {
         SprintBridge.frameLook(Minecraft.getInstance());
     }
 
-    @WrapWithCondition(method = "updateMouse", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/network/LocalPlayer;changeLookDirection(DD)V"))
+    @WrapWithCondition(method = "turnPlayer", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"))
     private boolean sprintbridge$keepPlacementAngle(LocalPlayer player, double dx, double dy) {
         return !SprintBridge.controlsLook();
     }
