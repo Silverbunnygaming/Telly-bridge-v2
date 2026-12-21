@@ -10,6 +10,10 @@ on:
         description: 'Space separated fully qualified class names to javap (e.g. net.minecraft.client.Minecraft)'
         required: false
         default: 'net.minecraft.client.Minecraft'
+      flags:
+        description: 'javap flags (e.g. "-p" or "-p -c" to include bytecode)'
+        required: false
+        default: '-p'
 
 permissions:
   contents: read
@@ -68,7 +72,7 @@ jobs:
           JAR="${{ steps.findjar.outputs.jar }}"
           for c in ${{ github.event.inputs.classes }}; do
             echo "=================== $c"
-            javap -p -cp "$JAR" "$c" || true
+            javap ${{ github.event.inputs.flags }} -cp "$JAR" "$c" || true
           done
 
       - name: Print Fabric API key mapping classes
